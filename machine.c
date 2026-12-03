@@ -63,7 +63,7 @@ int execute(Program* p, int regcount, int* regs, int isDebug) {
             }
             printf(" cursor: %d\n", cursor+1);
         }
-        if ((prog + cursor)->reg-1<0 | (prog + cursor)->reg-1>=regcount) {
+        if ((prog + cursor)->reg-1<0 || (prog + cursor)->reg-1>=regcount) {
             return -1;
         }
         if ((prog + cursor)->mode==1) {
