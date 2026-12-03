@@ -12,17 +12,19 @@ The code is written very *ad hoc* and compactly, and it is not robust in handlin
 
 ## Syntax and Meaning
 
-Line indexing starts at 1.
+Line indexing starts at 1. Register index starts at 1.
 
-There are exactly 3 types of commands in your source file, with one command per line:
+There are exactly 4 types of commands in your source file, with one command per line:
 
-| Command | Syntax | Meaning |
-|---|---|---|
-| INCREMENT | `i.<r>.` | Increase register `<r>` by 1 |
-| JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue to the next line |
-| HALT | `h..` | Stop execution and return |
+| Mode | Command | Syntax | Meaning |
+|---|---|---|---|
+| 1 | INCREMENT | `i.<r>.` | Increase register `<r>` by 1 and continue to the next line |
+| 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue to the next line |
+| 0 | HALT | `h..` | Stop execution and return |
+| 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, capture value into register `<r>` and continue to the next line |
+| -1 | ERROR | `<ERROR>` | Invalid syntax will return error instruction |
 
-The program assumes register 1 is the output register.
+The program assumes register 1 is the output register. Subroutine copies registers before executing.
 
 To run your source code:
 
