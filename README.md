@@ -6,9 +6,9 @@ Mm is absolutely simple and impractical. Well, it is the great-grandfather of as
 
 ## Implementation
 
-In this mini-project, I implemented a Minsky machine using C language, of course for educational purposes.
+In this mini-project, I implemented a Minsky machine (of abitrary number of registers) using C language, of course for educational purposes.
 
-The code is written very *ad hoc* and compactly, and it is not robust in handling errors (semantic errors are caught at runtime), but I can ensure its correctness.
+The code is written very *ad hoc* and compactly, and it is not robust in handling errors (some semantic errors are caught at runtime), but I can ensure its correctness.
 
 ## Syntax and Meaning
 
@@ -22,25 +22,24 @@ There are exactly 3 types of commands in your source file, with one command per 
 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue to the next line |
 | HALT | `h..` | Stop execution and return |
 
-The program assumes register 1 is the input register, initialized with your input (default: 0), and register 2 is the output register, initialized to 0.
+The program assumes register 1 is the output register.
 
 To run your source code:
 
 ```bash
-./minsky (your_source_code_path/name="prog.txt")? (integer_input=0)? (anything)?
+./minsky (?)?your_source_code_path/name (integer_input)+
 ```
 
 Example:
 
 ```bash
-./minsky mod3 67
+./minsky mod3 0 67
 ```
 
-The output should be printed to the console. If `anything` is not empty, debug mode is enabled.
+The output should be printed to the console. Debug mode is enabled by adding "?" before the path/name.
 
 ## Examples
 
-- `prog.txt` checks whether `()` is a valid parenthesis sequence (`(` and `)` are encoded as code).
 - `mod3` is a modulo 3 calculator.
 
 ## See Also

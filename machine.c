@@ -52,49 +52,62 @@ Line str2line(char* str, int bound) {
     return result;
 }
 
-int execute(Program* p, int input, int isDebug) {
-    if (input < 0) return -1;
-    int reg1 = input;
-    int reg2 = 0;
+int execute(Program* p, int regcount, int* regs, int isDebug) {
     int cursor = 0;
     Line* prog = p->prog;
     while ((prog + cursor)->mode > 0) {
-        if (isDebug) printf("regs: %d, %d; cursor: %d\n", reg1, reg2, cursor+1);
+        if (isDebug) {
+            printf("regs: ");
+            for (int i=0; i<regcount; i++) {
+                printf("%d, ", regs[i]);
+            }
+            printf(" cursor: %d\n", cursor+1);
+        }
+        if ((prog + cursor)->reg-1<0 | (prog + cursor)->reg-1>=regcount) {
+            return -1;
+        }
         if ((prog + cursor)->mode==1) {
-            if ((prog + cursor)->reg==1) reg1++; else reg2++;
+            regs[(prog + cursor)->reg-1]++;
             cursor++;
         } 
         else {
-            if ((prog + cursor)->reg==1) {
-                if (reg1==0) cursor = (prog + cursor)->move-1; else {
-                    reg1--;
-                    cursor++;
-                }
-            } else {
-                if (reg2==0) cursor = (prog + cursor)->move-1; else {
-                    reg2--;
-                    cursor++;
-                }
+            if (regs[(prog + cursor)->reg-1]==0) cursor = (prog + cursor)->move-1; else {
+                regs[(prog + cursor)->reg-1]--;
+                cursor++;
             }
         }
     }
-    if (isDebug) printf("regs: %d, %d; cursor: %d\n", reg1, reg2, cursor+1);
+    if (isDebug) {
+        printf("regs: ");
+        for (int i=0; i<regcount; i++) {
+            printf("%d, ", regs[i]);
+        }
+        printf(" cursor: %d\n", cursor+1);
+    }
     if ((prog + cursor)->mode < 0) return -1;
-    return reg2;
+    return regs[0];
 }
 
 int main(int argc, char* argv[]) {
-    char* path = "prog.txt";
-    int input = 0;
+    char* path;
+    if (argc<3) {
+        printf("Please provide a source path and at least one register init");
+        return 1;
+    }
+    int* input = malloc((argc-2)*sizeof(int));
+    for (int i=0; i<argc-2; i++) {
+        *(input+i) = atoi(argv[i+2]);
+        if (*(input+i)<0) {
+            printf("input must be non-negative");
+            return 1;
+        }
+    } 
     int isDebug = 0;
-    if (argc >= 2) {
-        path = argv[1];
-    }
-    if (argc >= 3) {
-        input = atoi(argv[2]);
-    }
-    if (argc >= 4) {
+    if (argv[1][0]=='?') {
+        path = argv[1] + 1;
         isDebug = 1;
+    } else {
+        path = argv[1];
     }
     FILE *file = fopen(path, "r");
     if (file == NULL) {
@@ -122,7 +135,8 @@ int main(int argc, char* argv[]) {
         index++;
     }
     fclose(file);
-    printf("%d", execute(p, input, isDebug));
+    printf("%d", execute(p, argc-2, input, isDebug));
+    free(input);
     free(p->prog);
     free(p);
 }
