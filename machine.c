@@ -43,7 +43,7 @@ Line str2line(char* str, int bound) {
     if (sndlen>0) reg = atoi(snd); else reg = 1;
     int move;
     if (trdlen>0) move = atoi(trd); else move = 1;
-    if (mode<0 || mode>2 || reg<1 || reg>2 || move<1 || move>bound) {
+    if (mode<0 || mode>2 || move<1 || move>bound) {
         mode = -1;
         reg = 1;
         move = 1;
