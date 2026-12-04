@@ -26,6 +26,9 @@ There are exactly 4 types of commands in your source file, with one command per 
 
 The program assumes register 1 is the output register. Subroutine copies registers before executing.
 
+Besides regular subroutines, this machine supports builtin calls starting with `/`, there are 4 builtins currently (see v2.md/updatelog for more details)
+/print ; /swap ; /alloc ; /dealloc;
+
 To run your source code:
 
 ```bash
@@ -43,6 +46,10 @@ The output should be printed to the console. Debug mode is enabled by adding "?"
 ## Examples
 
 - `mod3` is a modulo 3 calculator.
+
+## Warnings
+
+- As a counter machine, this machine's counter is bounded by INT_MAX, and depending on the code, it might take up to minutes to run, for example, adding 1 billion with 1 billion would be slow although a normal computer can do this instantly.
 
 ## See Also
 
