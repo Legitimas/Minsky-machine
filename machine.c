@@ -35,7 +35,7 @@ void debugLine(Line* line) {
     else if (line->mode==2) {
         printf("If reg %d is 0 then goto line %d, else decrease by 1", line->reg, line->move);
     }
-    else { //mode 3
+    else if (line->mode==3) { //mode 3
         char* path = line->link;
         if (path[0] != '/') {
             printf("Call %s and store result in reg %d", path, line->reg);
@@ -43,6 +43,9 @@ void debugLine(Line* line) {
         else {
             printf("Call builtin %s", path);
         }
+    }
+    else { //mode 4
+        printf("Copy reg %d into reg %d", line->reg, line->move);
     }
 }
 
@@ -89,6 +92,9 @@ Line str2line(char* str, int bound) {
     else if (strcmp(fst, "s")==0) {
         mode = 3;
     }
+    else if (strcmp(fst, "c")==0) {
+        mode = 4;
+    }
     else mode = -1;
     int reg;
     int move;
@@ -101,11 +107,14 @@ Line str2line(char* str, int bound) {
             reg = 1;
             move = 1;
         }
-    } else {
+    } else if (mode==3) {
         reg = atoi(snd);
         move = 1;
         link = malloc(strlen(trd)+1);
         strcpy(link, trd);
+    } else { //mode 4
+        reg = atoi(snd);
+        move = atoi(trd);
     }
     Line result = {mode, reg, move, link};
     return result;
@@ -144,7 +153,8 @@ Program* file2prog(char* path, int* maxIndex) {
     file = fopen(path, "r");
     if (file == NULL) {
         perror("fopen failed");
-        freeProgram(p);
+        free(p->prog);
+        free(p);
         return NULL;
     }
     int delta = 0;
@@ -172,6 +182,11 @@ Program* file2prog(char* path, int* maxIndex) {
     return p;   
 }
 
+int prog2file(Program* p, char* path) {
+    //stub
+    return 0;
+}
+
 int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug); //forward decl
 
 int execute(Program* p, int regcount, int** regsp, int isDebug) {
@@ -195,7 +210,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                 cursor++;
             }
         }
-        else { //mode 3
+        else if ((prog + cursor)->mode==3) { 
             char* subpath = (prog + cursor)->link;
             if (subpath[0]!='/') {
                 int* newregs = NULL;
@@ -213,14 +228,6 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                     } else {
                         printf("%d\n", regs[(prog + cursor)->reg-1]);
                     }
-                }
-                else if (strcmp(subpath + 1, "swap")==0) {
-                    if (isDebug) {
-                        printf("[EXEC] Register %d got swapped with register 1", (prog + cursor)->reg);
-                    }
-                    int tmp = regs[(prog + cursor)->reg-1];
-                    regs[(prog + cursor)->reg-1] = regs[0];
-                    regs[0] = tmp; 
                 }
                 else if (strcmp(subpath + 1, "alloc")==0) {
                     int allocnum = (prog + cursor)->reg;
@@ -253,7 +260,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                     int deallocnum = (prog + cursor)->reg;
                     if (deallocnum >= regcount) {
                         if (isDebug) {
-                            printf("[EXEC] Aborted: attempted to dealloc all %d register", regcount);
+                            printf("[EXEC] Aborted: attempted to dealloc all %d register\n", regcount);
                         }
                         return -1;
                     }
@@ -275,6 +282,13 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                     }
                 }
             }
+            cursor++;
+        }
+        else { //mode 4
+            if ((prog + cursor)->move <= 0 && (prog + cursor)->move > regcount) {
+                return -1;
+            }
+            regs[(prog + cursor)->move-1] = regs[(prog + cursor)->reg-1];
             cursor++;
         }
         if (cursor >= p->count) {
@@ -346,4 +360,5 @@ int main(int argc, char* argv[]) {
     printf("%d", execute(p, argc-2, &input, isDebug));
     free(input);
     freeProgram(p);
+    return 0;
 }

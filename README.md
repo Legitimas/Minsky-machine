@@ -18,16 +18,16 @@ There are exactly 4 types of commands in your source file, with one command per 
 
 | Mode | Command | Syntax | Meaning |
 |---|---|---|---|
+| -1 | ERROR | `<ERROR>` | Invalid syntax will return error instruction |
+| 0 | HALT | `h..` | Stop execution and return |
 | 1 | INCREMENT | `i.<r>.` | Increase register `<r>` by 1 and continue to the next line |
 | 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue to the next line |
-| 0 | HALT | `h..` | Stop execution and return |
 | 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, capture value into register `<r>` and continue to the next line |
-| -1 | ERROR | `<ERROR>` | Invalid syntax will return error instruction |
+| 4 | COPY | `c.<r1>.<r2>` | Copy register `<r1>` to register `<r2>`| 
 
 The program assumes register 1 is the output register. Subroutine copies registers before executing.
 
-Besides regular subroutines, this machine supports builtin calls starting with `/`, there are 4 builtins currently (see v2.md/updatelog for more details)
-/print ; /swap ; /alloc ; /dealloc;
+Besides regular subroutines, this machine supports builtin calls starting with `/`, there are 3 builtins currently (see v2.md/updatelog for more details) /print ; /alloc ; /dealloc;
 
 To run your source code:
 
@@ -57,4 +57,4 @@ The output should be printed to the console. Debug mode is enabled by adding "?"
 
 ## Credit
 
-Creator: Quy Nhan (version: 3/12/2026)
+Creator: Quy Nhan (version: 4/12/2026)
