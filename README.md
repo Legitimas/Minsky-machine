@@ -2,7 +2,7 @@
 
 Minsky machine (Mm) was invented by Marvin Minsky in 1961. Mm is Turing-complete (proved in 1967 by Minsky).
 
-I implemented a lightweight Mm emulator (n-CM) using C language, for educational purposes. The code has a weak parser, decent error handling. Program code is scanned twice, then stored as an abstract program object before execution. Subroutines are called lazily.
+I implemented a lightweight Mm emulator (n-CM) using C language, for educational purposes. The code has a weak parser, decent error handling. Program code is scanned twice, then stored as an abstract program object before execution. Subroutines are called lazily. Since pointer and allocation are added, it is more like a RAM now.
 
 minsky.exe I used was compiled statically on Windows 11.
 
@@ -20,9 +20,11 @@ There are exactly 9 types of commands in your source file (one command per line)
 | 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue |
 | 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, store result in register `<r>` and continue |
 | - | PRINT | `s.<r>./print` | Println value hold by register `<r>` |
-| - | ALLOC | `s.<n>./alloc` | Append `<n>` 0 registers |
+| - | ALLOC | `s.<n>./alloc` | Append `<n>` 0 registers, register 1 turns into a pointer holding first new register, that register hold the old value of register 1 |
 | - | DEALLOC | `s.<n>./dealloc` | Remove the last `<n>` registers |
 | 4 | COPY | `c.<r1>.<r2>` | Copy register `<r1>` to register `<r2>`| 
+
+If register is called as pointer, namely \*r, then it will get value of register r and use inplace of the \*r in the command. For example r1=3, then call i.\*1. will result in i.3.
 
 The program assumes register 1 is the output register. Subroutine collect first registers, copy them and store before executing.
 
