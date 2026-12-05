@@ -1,60 +1,52 @@
-## Minsky Machine
-
-Minsky machine (Mm) was invented by Marvin Minsky in 1961. Mm is (almost*) Turing equivalent (proved in 1967 by Minsky).
-
-Mm is absolutely simple and impractical. Well, it is the great-grandfather of assembly, so you should expect that.
-
 ## Implementation
 
-In this mini-project, I implemented a Minsky machine (of abitrary number of registers) using C language, of course for educational purposes.
+Minsky machine (Mm) was invented by Marvin Minsky in 1961. Mm is Turing-complete (proved in 1967 by Minsky).
 
-The code is written very *ad hoc* and compactly, and it is not robust in handling errors (some semantic errors are caught at runtime), but I can ensure its correctness.
+I implemented a lightweight Mm emulator (n-CM) using C language, for educational purposes. The code has a weak parser, decent error handling. Program code is scanned twice, then stored as an abstract program object before execution. Subroutines are called lazily.
+
+minsky.exe I used was compiled statically on Windows 11.
 
 ## Syntax and Meaning
 
-Line indexing starts at 1. Register index starts at 1.
+Line index and register index starts at 1.
 
-There are exactly 4 types of commands in your source file, with one command per line:
+There are exactly 9 types of commands in your source file (one command per line):
 
 | Mode | Command | Syntax | Meaning |
 |---|---|---|---|
-| -1 | ERROR | `<ERROR>` | Invalid syntax will return error instruction |
+| -1 | ERROR | `<ERROR>` | Invalid syntax or semantic |
 | 0 | HALT | `h..` | Stop execution and return |
-| 1 | INCREMENT | `i.<r>.` | Increase register `<r>` by 1 and continue to the next line |
-| 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue to the next line |
-| 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, capture value into register `<r>` and continue to the next line |
+| 1 | INCREMENT | `i.<r>.` | Increase register `<r>` by 1 and continue |
+| 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue |
+| 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, store result in register `<r>` and continue |
+| - | PRINT | `s.<r>./print` | Println value hold by register `<r>` |
+| - | ALLOC | `s.<n>./alloc` | Append `<n>` 0 registers |
+| - | DEALLOC | `s.<n>./dealloc` | Remove the last `<n>` registers |
 | 4 | COPY | `c.<r1>.<r2>` | Copy register `<r1>` to register `<r2>`| 
 
-The program assumes register 1 is the output register. Subroutine copies registers before executing.
+The program assumes register 1 is the output register. Subroutine collect first registers, copy them and store before executing.
 
-Besides regular subroutines, this machine supports builtin calls starting with `/`, there are 3 builtins currently (see v2.md/updatelog for more details) /print ; /alloc ; /dealloc;
+Only instruction i, j, h are primitive, others are support for sake of avoiding cumbersome tasks.
 
-To run your source code:
-
+To run:
 ```bash
-./minsky (?)?your_source_code_path/name (integer_input)+
+./minsky (?)?name (integer_input)+
 ```
 
-Example:
+Debug mode is enabled by adding "?" before the name.
 
-```bash
-./minsky mod3 0 67
-```
+## Limitations
 
-The output should be printed to the console. Debug mode is enabled by adding "?" before the path/name.
+Only support up to INT_MAX (~2*10^9), recursive subroutine calls are expensive. It is "slow". Functions have no headers to describe the expected input.
 
-## Examples
+## Requirements
 
-- `mod3` is a modulo 3 calculator.
+A physical machine (recompile if you are not using Windows), a text editor (Notepad is enough).
 
-## Warnings
-
-- As a counter machine, this machine's counter is bounded by INT_MAX, and depending on the code, it might take up to minutes to run, for example, adding 1 billion with 1 billion would be slow although a normal computer can do this instantly.
-
-## See Also
-
-- https://en.wikipedia.org/wiki/Counter_machine
+It is convenient to put all functions (files) and the minsky.exe in the same directory scope.
 
 ## Credit
 
-Creator: Quy Nhan (version: 4/12/2026)
+Creator: Quy Nhan (version: 5/12/2026)
+
+Creator's note: This is the final version, there will be no new features, only bug fixes.

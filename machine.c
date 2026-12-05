@@ -194,24 +194,25 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
     int cursor = 0;
     Line* prog = p->prog;
     while ((prog + cursor)->mode > 0) {
+        Line* pc = prog + cursor;
         if (isDebug) {
             debug(p, regcount, regs, cursor);
         }
-        if ((prog + cursor)->reg-1<0 || (prog + cursor)->reg-1>=regcount) {
+        if (pc->reg-1<0 || pc->reg-1>=regcount) {
             return -1;
         }
-        if ((prog + cursor)->mode==1) {
-            regs[(prog + cursor)->reg-1]++;
+        if (pc->mode==1) {
+            regs[pc->reg-1]++;
             cursor++;
         } 
-        else if ((prog + cursor)->mode==2) {
-            if (regs[(prog + cursor)->reg-1]==0) cursor = (prog + cursor)->move-1; else {
-                regs[(prog + cursor)->reg-1]--;
+        else if (pc->mode==2) {
+            if (regs[pc->reg-1]==0) cursor = pc->move-1; else {
+                regs[pc->reg-1]--;
                 cursor++;
             }
         }
-        else if ((prog + cursor)->mode==3) { 
-            char* subpath = (prog + cursor)->link;
+        else if (pc->mode==3) { 
+            char* subpath = pc->link;
             if (subpath[0]!='/') {
                 int* newregs = NULL;
                 int subcall = subroutine(subpath, regcount, regs, &newregs, isDebug);
@@ -219,18 +220,18 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                     free(newregs);
                     return -1;
                 }
-                regs[(prog + cursor)->reg-1] = newregs[0];
+                regs[pc->reg-1] = newregs[0];
                 free(newregs);
             } else { //builtin
                 if (strcmp(subpath + 1, "print")==0) {
                     if (isDebug) {
-                        printf("[EXEC] Register %d gets printed\n",(prog + cursor)->reg);
+                        printf("[EXEC] Register %d gets printed\n",pc->reg);
                     } else {
-                        printf("%d\n", regs[(prog + cursor)->reg-1]);
+                        printf("%d\n", regs[pc->reg-1]);
                     }
                 }
                 else if (strcmp(subpath + 1, "alloc")==0) {
-                    int allocnum = (prog + cursor)->reg;
+                    int allocnum = pc->reg;
                     if (isDebug) {
                         printf("[EXEC] Allocating extra %d registers...", allocnum);
                     }
@@ -257,7 +258,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                     }
                 }
                 else if (strcmp(subpath + 1, "dealloc")==0) {
-                    int deallocnum = (prog + cursor)->reg;
+                    int deallocnum = pc->reg;
                     if (deallocnum >= regcount) {
                         if (isDebug) {
                             printf("[EXEC] Aborted: attempted to dealloc all %d register\n", regcount);
@@ -285,10 +286,10 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
             cursor++;
         }
         else { //mode 4
-            if ((prog + cursor)->move <= 0 && (prog + cursor)->move > regcount) {
+            if (pc->move <= 0 || pc->move > regcount) {
                 return -1;
             }
-            regs[(prog + cursor)->move-1] = regs[(prog + cursor)->reg-1];
+            regs[pc->move-1] = regs[pc->reg-1];
             cursor++;
         }
         if (cursor >= p->count) {
