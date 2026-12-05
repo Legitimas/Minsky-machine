@@ -19,7 +19,7 @@ There are exactly 9 types of commands in your source file (one command per line)
 | 1 | INCREMENT | `i.<r>.` | Increase register `<r>` by 1 and continue |
 | 2 | JUMP | `j.<r>.<l>` | If register `<r>` is 0, jump to line `<l>`; otherwise, decrease it by 1 and continue |
 | 3 | SUBROUTINE | `s.<r>.<p>` | Call subroutine by path `<p>`, store result in register `<r>` and continue |
-| - | PRINT | `s.<r>./print` | Println value hold by register `<r>` |
+| - | PRINT | `s.(<r>)?./print` | Println value hold by register `<r>` |
 | - | ALLOC | `s.<n>./alloc` | Append `<n>` 0 registers, register 1 turns into a pointer holding first new register, that register hold the old value of register 1 |
 | - | DEALLOC | `s.<n>./dealloc` | Remove the last `<n>` registers |
 | 4 | COPY | `c.<r1>.<r2>` | Copy register `<r1>` to register `<r2>`| 
