@@ -13,7 +13,18 @@ typedef struct {
 typedef struct {
     Line* prog;
     int count;
+    int startDebug;
+    int endDebug;
 } Program ;
+
+char* append(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    char *r = malloc(la + lb + 1);
+    if (!r) return NULL;
+    memcpy(r, a, la);
+    memcpy(r + la, b, lb + 1);
+    return r;
+}
 
 void freeProgram(Program* p) {
     for (int i=0; i<p->count; i++) {
@@ -61,6 +72,21 @@ void debug(Program* p, int regcount, int* regs, int cursor) {
         printf("%d, ", regs[i]);
     }
     printf(" cursor: %d\n", cursor+1);
+}
+
+int is_debug(int isDebug, const Program* p, int cursor) {
+    if (isDebug) {
+        if (p->startDebug < 0) {
+            return 1;
+        }
+        if (p->endDebug >=0) {
+            return (cursor <= p->endDebug) && (cursor >= p->startDebug);
+        }
+        else {
+            return cursor == p->startDebug;
+        }
+    }
+    return 0;
 }
 
 Line str2line(char* str, int bound) {
@@ -140,7 +166,7 @@ Program* file2prog(char* path, int* maxIndex) {
             if (hasContent) linecount++;
             hasContent = 0;
         }
-        else if (c != ' ' && c != '\t' && c != '\r') {
+        else if (c != ' ' && c != '\t' && c != '\r' && c != '>') {
             hasContent = 1;
         }
     }
@@ -164,9 +190,18 @@ Program* file2prog(char* path, int* maxIndex) {
         return NULL;
     }
     int delta = 0;
+    p->startDebug = -1;
+    p->endDebug = -1;
     while (fgets(buf, sizeof(buf), file) != NULL) {
-        char* s = buf + strspn(buf, " \t\r");
-        s[strcspn(s, " \t\r\n")] = '\0';
+        if (buf[0]=='>') {
+            if (p->startDebug<0) {
+                p->startDebug = index;
+            } else if (p->endDebug<0) {
+                p->endDebug = index; 
+            }
+        }
+        char* s = buf + strspn(buf, " >\t\r");
+        s[strcspn(s, " >\t\r\n")] = '\0';
         if (s[0] == '\0') {
             continue;
         }
@@ -188,24 +223,25 @@ Program* file2prog(char* path, int* maxIndex) {
     return p;   
 }
 
-int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug); //forward decl
+int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir); //forward decl
 
-int execute(Program* p, int regcount, int** regsp, int isDebug) {
+int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
     int* regs = *regsp;
     int cursor = 0;
     Line* prog = p->prog;
     while ((prog + cursor)->mode > 0) {
-        if (isDebug) {
+        int isDebugg = is_debug(isDebug,p,cursor);
+        if (isDebugg) {
             debug(p, regcount, regs, cursor);
         }
         Line* pc = prog + cursor;
         int reg = pc->reg;
         if (reg-1<0 || reg-1>=regcount) {
             if (pc->mode==3 && strcmp(pc->link, "/print")==0) {
-                if (isDebug) {
+                if (isDebugg) {
                     printf("[EXEC] New line gets printed\n");
                 }
-                else {
+                else if (!isDebug) {
                     printf("\n");
                 }
                 cursor++;
@@ -221,7 +257,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
             if (reg-1<0 || reg-1>=regcount) {
                 return -1;
             }
-            if (isDebug) {
+            if (isDebugg) {
                 printf("Reg %d deref to reg %d\n", tmp, reg);
             }
         }
@@ -239,7 +275,9 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
             char* subpath = pc->link;
             if (subpath[0]!='/') {
                 int* newregs = NULL;
-                int subcall = subroutine(subpath, regcount, regs, &newregs, isDebug);
+                char* totalpath = append(dir,subpath);
+                int subcall = subroutine(totalpath, regcount, regs, &newregs, isDebugg, dir);
+                free(totalpath);
                 if (subcall) {
                     free(newregs);
                     return -1;
@@ -248,24 +286,24 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                 free(newregs);
             } else { //builtin
                 if (strcmp(subpath + 1, "print")==0) {
-                    if (isDebug) {
+                    if (isDebugg) {
                         printf("[EXEC] Register %d gets printed\n",reg);
-                    } else {
+                    } else if (!isDebug) {
                         printf("%d  ", regs[reg-1]);
                     }
                 }
                 else if (strcmp(subpath + 1, "alloc")==0) {
                     int allocnum = reg;
-                    if (isDebug) {
+                    if (isDebugg) {
                         printf("[EXEC] Allocating extra %d registers...", allocnum);
                     }
                     int* newregs = malloc(sizeof(int)*(allocnum + regcount));
                     if (newregs == NULL) {
-                        if (isDebug) {
+                        if (isDebugg) {
                             printf("Failed\n");
                         }
                     } else {
-                        if (isDebug) {
+                        if (isDebugg) {
                             printf("Ok\n");
                         }
                         for (int i=0; i<allocnum + regcount; i++) {
@@ -287,21 +325,21 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
                 else if (strcmp(subpath + 1, "dealloc")==0) {
                     int deallocnum = reg;
                     if (deallocnum >= regcount) {
-                        if (isDebug) {
+                        if (isDebugg) {
                             printf("[EXEC] Aborted: attempted to dealloc all %d register\n", regcount);
                         }
                         return -1;
                     }
-                    if (isDebug) {
+                    if (isDebugg) {
                         printf("[EXEC] Deallocating last %d registers...", deallocnum);
                     }
                     int* newregs = realloc(regs,sizeof(int)*(regcount-deallocnum));
                     if (newregs == NULL) {
-                        if (isDebug) {
+                        if (isDebugg) {
                             printf("Failed\n");
                         }
                     } else {
-                        if (isDebug) {
+                        if (isDebugg) {
                             printf("Ok\n");
                         }
                         regs = newregs;
@@ -330,7 +368,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug) {
     return regs[0];
 }
 
-int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug) {
+int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir) {
     int maxIndex = 1;
     Program* p = file2prog(path, &maxIndex);
     if (p == NULL) return 1;
@@ -342,7 +380,7 @@ int subroutine(char* path, int regcount, const int* regs, int** newregs, int isD
     for (int i=regcount; i<maxIndex; i++) {
         (*newregs)[i] = 0;
     }
-    int progVal = execute(p, maxIndex, newregs, 0);
+    int progVal = execute(p, maxIndex, newregs, 0, dir);
     if (isDebug) {
         printf("[EXEC] subroutine %s returned %d\n", path, progVal);
     }
@@ -357,6 +395,69 @@ int subroutine(char* path, int regcount, const int* regs, int** newregs, int isD
 
 int main(int argc, char* argv[]) {
     if (argc<3) {
+        if (argc==2 && argv[1][strlen(argv[1])-1]=='/') {
+            int isDebug = 0;
+            char* dir = argv[1];
+            if (dir[0]=='?') {
+                dir = dir + 1;
+                isDebug = 1;
+            }
+            char* path = append(dir, "main");
+            char* inputpath = append(dir, "input.txt");
+            FILE* inputfile = fopen(inputpath, "r");
+            if (inputfile==NULL) {
+                free(path);
+                free(inputpath);
+                perror("fopen failed");
+                return 1;
+            }
+            char buffer[512];
+            if (fgets(buffer, sizeof(buffer), inputfile) == NULL) {
+                fclose(inputfile);
+                printf("empty input\n");
+                free(inputpath);
+                free(path);
+                return 1;
+            }
+            fclose(inputfile);
+            int counting = 0;
+            int* input = malloc(256*sizeof(int));
+            char* token = strtok(buffer, " \t\r\n");
+            while (token != NULL) {
+                *(input+counting) = atoi(token);
+                if (input[counting] < 0) {
+                    printf("input must be non-negative\n");
+                    free(input);
+                    free(path);
+                    free(inputpath);
+                    return 1;
+                }
+                counting++;
+                token = strtok(NULL, " \t\r\n");
+            }
+            int maxIndex = 1;
+            Program* p = file2prog(path, &maxIndex);
+            if (p == NULL) {
+                free(input);
+                free(path);
+                free(inputpath);
+                return 1;
+            }
+            if (counting < maxIndex) {
+                freeProgram(p);
+                free(input);
+                free(path);
+                free(inputpath);
+                printf("Expect %d registers but got %d", maxIndex, counting);
+                return 1;
+            }
+            printf("%d", execute(p, counting, &input, isDebug, dir));
+            free(input);
+            free(path);
+            free(inputpath);
+            freeProgram(p);
+            return 0;
+        }
         printf("Please provide a source path and at least one register init");
         return 1;
     }
@@ -381,11 +482,12 @@ int main(int argc, char* argv[]) {
     Program* p = file2prog(path, &maxIndex);
     if (p == NULL) return 1;
     if (argc-2 < maxIndex) {
+        free(input);
         freeProgram(p);
         printf("Expect %d registers but got %d", maxIndex, argc-2);
         return 1;
     }
-    printf("%d", execute(p, argc-2, &input, isDebug));
+    printf("%d", execute(p, argc-2, &input, isDebug, ""));
     free(input);
     freeProgram(p);
     return 0;

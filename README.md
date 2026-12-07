@@ -30,12 +30,28 @@ The program assumes register 1 is the output register. Subroutine collect first 
 
 Only instruction i, j, h are primitive, others are support for sake of avoiding cumbersome tasks.
 
-To run:
+To run:\
+Low level
 ```bash
 ./minsky (?)?name (integer_input)+
 ```
 
+High level\*\*
+```bash
+./minsky (?)?dirname/
+```
+
 Debug mode is enabled by adding "?" before the name.
+Add ">" at the start of a line to mark debug range: \
+-0 marks: full range \
+-1 mark : debug at one line\
+-2 marks : debug on a range\
+-3+ marks : takes 2 first marks, all other marks ignored
+
+You can also add comments to your source code (at least one space separated from the code), like this "i.1.     comment is here" 
+
+Note
+\*\*: High level run-mode. A whole complete program is a folder (same dirscope as minsky.exe), containing at least 1 "main" file (entry point), 1 "input.txt" file (input) and recursively all callable subroutines (in this case, do not use absolute path in your src code)
 
 ## Limitations
 
@@ -49,6 +65,6 @@ It is convenient to put all functions (files) and the minsky.exe in the same dir
 
 ## Credit
 
-Creator: Quy Nhan (version: 5/12/2026)
+Creator: Quy Nhan (version: 7/12/2026)
 
 Creator's note: This is the final version, there will be no new features, only bug fixes.
