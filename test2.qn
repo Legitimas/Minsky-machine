@@ -1,0 +1,8 @@
+[Input] 2
+f p
+	RETURN p
+
+main n
+	FOR i n
+		x = f i
+	RETURN n

@@ -1,0 +1,6 @@
+[Input] 2
+main n
+	FOR i n
+		FOR j n
+			x = j
+	y = n

@@ -140,7 +140,7 @@ Line str2line(char* str, int bound) {
             move = 1;
         }
     } else if (mode==3) {
-        if (sndlen>0) reg = atoi(snd); else reg = 0;
+        reg = atoi(snd); 
         move = 1;
         link = malloc(strlen(trd)+1);
         strcpy(link, trd);
@@ -214,7 +214,11 @@ Program* file2prog(char* path, int* maxIndex) {
         }
         else {
             int rel_index = (p->prog + index)->reg - delta;
-            *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;
+            *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;  
+            if ((p->prog + index)->mode == 4) {
+                rel_index = (p->prog + index)->move - delta;
+                *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;
+            }
         }
 
         index++;
@@ -444,12 +448,10 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             if (counting < maxIndex) {
-                freeProgram(p);
-                free(input);
-                free(path);
-                free(inputpath);
-                printf("Expect %d registers but got %d", maxIndex, counting);
-                return 1;
+                for (int i=0; i<maxIndex-counting; i++) {
+                    *(input + (counting + i)) = 0;
+                }
+                counting = maxIndex;
             }
             printf("%d", execute(p, counting, &input, isDebug, dir));
             free(input);
