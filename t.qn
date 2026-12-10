@@ -1,7 +1,0 @@
-[Input] 5
-f p
-	RETURN p
-
-main x
-	x = f x
-	RETURN x

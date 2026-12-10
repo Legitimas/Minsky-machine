@@ -1,11 +1,14 @@
-#include "stdio.h"
-#include "string.h"
-#include "stdlib.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+static const int FREE_INDEX = 5;
 
 typedef struct {
     int mode;
     int reg;
     int isp;
+    int ispr;
     int move;
     char* link;
 } Line ;
@@ -35,9 +38,13 @@ void freeProgram(Program* p) {
 }
 
 void debugLine(Line* line) {
-    char* indicator = "reg";
+    char* indicator1 = "reg";
+    char* indicator2 = "reg";
     if (line->isp) {
-        indicator = "pointer";
+        indicator1 = "pointer";
+    }
+    if (line->ispr) {
+        indicator2 = "pointer";
     }
     if (line->mode==-1) {
         printf("Error line");
@@ -46,22 +53,24 @@ void debugLine(Line* line) {
         printf("Program terminates");
     }
     else if (line->mode==1) {
-        printf("%s %d increases by 1", indicator,line->reg);
+        printf("%s %d increases by 1", indicator1,line->reg);
     }
     else if (line->mode==2) {
-        printf("If %s %d is 0 then goto line %d, else decrease by 1", indicator, line->reg, line->move);
+        printf("If %s %d is 0 then goto line %d, else decrease by 1", indicator1, line->reg, line->move);
     }
-    else if (line->mode==3) { //mode 3
+    else if (line->mode==3) { 
         char* path = line->link;
         if (path[0] != '/') {
-            printf("Call %s and store result in %s %d", path, indicator, line->reg);
+            printf("Call %s and store result in %s %d", path, indicator1, line->reg);
         }
         else {
             printf("Call builtin %s", path);
         }
     }
-    else { //mode 4
-        printf("Copy %s %d into reg %d", indicator, line->reg, line->move);
+    else if (line->mode==4) { 
+        printf("Copy %s %d into %s %d", indicator1, line->reg, indicator2, line->move);
+    } else { //mode 5
+        printf("Set %s %d into %d", indicator1, line->reg, line->move);
     }
 }
 
@@ -92,11 +101,11 @@ int is_debug(int isDebug, const Program* p, int cursor) {
 Line str2line(char* str, int bound) {
     char* fstDot = strchr(str, '.');
     if (fstDot == NULL) {
-        return (Line){-1, 1, 0, 1, NULL};
+        return (Line){-1, 1, 0, 0, 1, NULL};
     }
     char* sndDot = strchr(fstDot + 1, '.');
     if (sndDot == NULL || fstDot == sndDot) {
-        return (Line){-1, 1, 0, 1, NULL};
+        return (Line){-1, 1, 0, 0, 1, NULL};
     }
     size_t fstlen = fstDot-str;
     char fst[fstlen+1];
@@ -108,9 +117,10 @@ Line str2line(char* str, int bound) {
     strncpy(snd, fstDot+(1+isp), sndlen-isp);
     snd[sndlen-isp] = '\0';
     size_t trdlen = strlen(str)-fstlen-sndlen-2;
-    char trd[trdlen+1];
-    strncpy(trd, sndDot+1, trdlen);
-    trd[trdlen] = '\0';
+    int ispr = *(sndDot+1)=='*';
+    char trd[trdlen+1-ispr];
+    strncpy(trd, sndDot+(1+ispr), trdlen-ispr);
+    trd[trdlen-ispr] = '\0';
     int mode;
     if (strcmp(fst,"h")==0) {
         mode = 0;
@@ -127,6 +137,9 @@ Line str2line(char* str, int bound) {
     else if (strcmp(fst, "c")==0) {
         mode = 4;
     }
+    else if (strcmp(fst, "v")==0) {
+        mode = 5;
+    }
     else mode = -1;
     int reg;
     int move;
@@ -134,21 +147,21 @@ Line str2line(char* str, int bound) {
     if (mode <= 2) {
         if (sndlen>0) reg = atoi(snd); else reg = 1;
         if (trdlen>0) move = atoi(trd); else move = 1;
-        if (mode<0 || move<1 || move>bound) {
+        if (mode<0 || move<1 || move>bound || (ispr && mode != 4)) {
             mode = -1;
             reg = 1;
             move = 1;
         }
     } else if (mode==3) {
-        reg = atoi(snd); 
+        if (sndlen>0) reg = atoi(snd); else reg = 0; 
         move = 1;
         link = malloc(strlen(trd)+1);
         strcpy(link, trd);
-    } else { //mode 4
+    } else { //mode 4 and 5
         reg = atoi(snd);
         move = atoi(trd);
     }
-    Line result = {mode, reg, isp, move, link};
+    Line result = {mode, reg, isp, ispr, move, link};
     return result;
 }
 
@@ -227,7 +240,7 @@ Program* file2prog(char* path, int* maxIndex) {
     return p;   
 }
 
-int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir); //forward decl
+int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir, int argcount); //forward decl
 
 int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
     int* regs = *regsp;
@@ -278,9 +291,19 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
         else if (pc->mode==3) { 
             char* subpath = pc->link;
             if (subpath[0]!='/') {
+                int argcount = FREE_INDEX-1;
+                char* tmp = malloc(strlen(subpath)+1);
+                strcpy(tmp, subpath);
+                char *sep = strchr(tmp, ':');
+                if (sep != NULL) {
+                    *sep = '\0';   
+                    char *number = sep + 1;
+                    argcount = atoi(number);
+                }
                 int* newregs = NULL;
-                char* totalpath = append(dir,subpath);
-                int subcall = subroutine(totalpath, regcount, regs, &newregs, isDebugg, dir);
+                char* totalpath = append(dir,tmp);
+                int subcall = subroutine(totalpath, regcount, regs, &newregs, isDebugg, dir, argcount);
+                free(tmp);
                 free(totalpath);
                 if (subcall) {
                     free(newregs);
@@ -320,8 +343,6 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
                         free(regs);
                         regs = newregs;
                         *regsp = regs; 
-                        int tmp = newregs[0];
-                        newregs[regcount] = newregs[0];
                         newregs[0] = regcount+1;
                         regcount += allocnum;
                     }
@@ -354,11 +375,27 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             }
             cursor++;
         }
-        else { //mode 4
+        else if (pc->mode==4) {
             if (pc->move <= 0 || pc->move > regcount) {
                 return -1;
             }
-            regs[pc->move-1] = regs[reg-1];
+            int tmp = pc->move;
+            int mov = pc->move;
+            if (pc->ispr) {
+                mov = regs[pc->move-1];
+                if (mov <= 0 || mov > regcount) {
+                    return -1;
+                }
+                if (isDebugg) {
+                    printf("Reg %d deref to reg %d\n", tmp, mov);
+                }
+            }
+            regs[mov-1] = regs[reg-1];
+            cursor++;
+        }
+        else {
+            if (pc->move < 0) return -1;
+            regs[reg-1] = pc->move;
             cursor++;
         }
         if (cursor >= p->count) {
@@ -372,16 +409,20 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
     return regs[0];
 }
 
-int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir) {
+int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir, int argcount) {
     int maxIndex = 1;
     Program* p = file2prog(path, &maxIndex);
     if (p == NULL) return 1;
+    if (argcount < 0 || (argcount > maxIndex && argcount <= regcount)) {
+        freeProgram(p);
+        return 1;  
+    }
     *newregs = malloc(sizeof(int)*maxIndex);
-    int mincount = (maxIndex < regcount) ? maxIndex : regcount;
+    int mincount = (argcount < regcount) ? argcount : regcount;
     for (int i=0; i<mincount; i++) {
         (*newregs)[i] = regs[i];
     }
-    for (int i=regcount; i<maxIndex; i++) {
+    for (int i=mincount; i<maxIndex; i++) {
         (*newregs)[i] = 0;
     }
     int progVal = execute(p, maxIndex, newregs, 0, dir);
@@ -407,7 +448,7 @@ int main(int argc, char* argv[]) {
                 isDebug = 1;
             }
             char* path = append(dir, "main");
-            char* inputpath = append(dir, "input.txt");
+            char* inputpath = append(dir, "1nput.txt");
             FILE* inputfile = fopen(inputpath, "r");
             if (inputfile==NULL) {
                 free(path);
@@ -453,7 +494,7 @@ int main(int argc, char* argv[]) {
                 }
                 counting = maxIndex;
             }
-            printf("%d", execute(p, counting, &input, isDebug, dir));
+            execute(p, counting, &input, isDebug, dir);
             free(input);
             free(path);
             free(inputpath);

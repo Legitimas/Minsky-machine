@@ -8,12 +8,12 @@
 #include <filesystem>
 #include <stdexcept>
 #include <typeinfo>
+#include <climits>
+#include <cctype>
 
 #define FREE_INDEX 5
 
 using namespace std;
-
-static const int MAX_LIT = 256;
 
 static bool isBlank(const string& s) {
     return s.find_first_not_of(" \t\r\n\v\f") == string::npos;
@@ -61,31 +61,42 @@ struct MinskyEmitter {
         if (isp) p = "*";
         buffer.push_back("j." + p + to_string(r) + "." + to_string(l) + "\n");
     }
-    void emitCOPY(int a, int b, bool isp = false) {
+    void emitCOPY(int a, int b, bool isp = false, bool ispr = false) {
         lin++;
         string p = "";
         if (isp) p = "*";
-        buffer.push_back("c." + p + to_string(a) + "." + to_string(b) + "\n");
+        string pr = "";
+        if (ispr) pr = "*";
+        buffer.push_back("c." + p + to_string(a) + "." + pr + to_string(b) + "\n");
     }
-    void emitSUBROUTINE(int r, string path, bool isp = false) {
+
+    void emitVAL(int r, int val, bool isp = false) {
+        lin++;
+        string p = "";
+        if (isp) p = "*";
+        buffer.push_back("v." + p + to_string(r) + "." + to_string(val) + "\n");
+    }
+    void emitSUBROUTINE(int r, string path, int argc = 0, bool isp = false) {
         lin++;
         string p = "";
         if (isp) p = "*";
         string reg = "";
-        if (r>0) reg = to_string(r);
-        buffer.push_back("s." + p + reg + "." + path + "\n");
+        if (r!=4 || (r==4 && path!="/print")) reg = to_string(r);
+        string argcstr = "";
+        if (argc>0) {
+            argcstr = ":" + to_string(argc);
+        }
+        buffer.push_back("s." + p + reg + "." + path + argcstr + "\n");
     }
     void emitHALT() {
         lin++;
         buffer.push_back("h..\n");
     }
 
-    string getJZDEC(int r, int l) {
-        return "j." + to_string(r) + "." + to_string(l) + "\n";
-    }
-
-    string getSUBROUTINE(int r, string path) {
-        return "s." + to_string(r) + "." + path + "\n";
+    string getJZDEC(int r, int l, bool isp = false) {
+        string p = "";
+        if (isp) p = "*";
+        return "j." + p + to_string(r) + "." + to_string(l) + "\n";
     }
 
     void emit_skip() {
@@ -125,15 +136,13 @@ public:
     virtual void visit(Fundecl& ast, Frame& o) = 0;
     virtual void visit(Assign& ast, Frame& o) = 0;
     virtual void visit(Return& ast, Frame& o) = 0;
-    virtual void visit(Lit& ast, Frame& o) = 0;
-    virtual void visit(Id& ast, Frame& o) = 0;
     virtual void visit(Call& ast, Frame& o) = 0;
     virtual ~Visitor() = default;
 };
 
 class AST {
 public:
-    virtual void accept(Visitor& v, Frame& o) = 0;
+    virtual void accept(Visitor&, Frame&) {};
     virtual ~AST() = default;
 };
 
@@ -142,39 +151,56 @@ public:
     virtual ~Expr() = default;
 };
 
-class Id : public Expr {
+class Term : public Expr {
+public:
+    virtual ~Term() = default;
+};
+
+class Id : public Term {
 public:
     string name;
 
     Id(const string& name) {this->name = name;}
-    // deprecated
-    void accept(Visitor& v, Frame& o) override {
-        v.visit(*this, o);
-    }
 };
 
-class Lit : public Expr {
+class Lit : public Term {
 public:
     int value;
 
     Lit(int val) {this->value = val;}
-    //deprecated
-    void accept(Visitor& v, Frame& o) override {
-        v.visit(*this, o);
-    }
 };
 
 class Call : public Expr {
 public:
     string name;
-    vector<string> args;
+    vector<Term*> args;
 
-    Call(const string& name, const vector<string>& args) {
+    Call(const string& name, const vector<Term*>& args) {
         this->name = name;
         this->args = args;
     }
     void accept(Visitor& v, Frame& o) override {
         v.visit(*this, o);
+    }
+};
+
+class UnOp : public Expr {
+public:
+    string name;
+    string op;
+
+    UnOp(const string& name, const string& op) {
+        this->name = name;
+        this->op = op;
+    }
+};
+
+class Pointer : public Expr {
+public:
+    int ref;
+
+    Pointer(int ref) {
+        this->ref = ref;
     }
 };
 
@@ -356,21 +382,42 @@ struct ProgramParser {
         reverse(v.begin(), v.end());
         return true;
     }
+
+    Term* parseTerm(const string& str) {
+        if (isalpha((unsigned char)str[0]) || str[0]=='_') {
+            return new Id(str);
+        }
+        int val;
+        if (!parseNat(str, val)) return nullptr; 
+        return new Lit(val);
+    }
+
     Expr* parseExpr(const vector<string>& raw) {
         if (raw.empty()) return nullptr;
         if (raw.size()==1) {
-            const string& t = raw[0];
-            if (isalpha((unsigned char)t[0]) || t[0]=='_') {
-                return new Id(t);
-            }
-            int val;
-            if (!parseNat(t, val, MAX_LIT)) return nullptr; 
-            return new Lit(val);
+            return parseTerm(raw[0]);
         } 
+        if (raw.size()==2 && (raw[1] == "++" || raw[1] == "--")) {
+            return new UnOp(raw[0], raw[1]);
+        }
+        if (raw.size()==2 && raw[0] == "malloc") {
+            int val;
+            if (!parseNat(raw[1], val)) {
+                return nullptr;
+            }
+            return new Pointer(val);
+        }
         string name = raw[0];
-        vector<string> copy;
-        copy.assign(raw.begin()+1, raw.end());
-        Call* result = new Call(name, copy);
+        vector<Term*> terms;
+        for (int i=1; i<(int)raw.size(); i++) {
+            Term* t = parseTerm(raw[i]);
+                if (t == nullptr) {
+                    for (Term* done : terms) delete done;  
+                    return nullptr;
+                }
+            terms.push_back(t);
+        }
+        Call* result = new Call(name, terms);
         return result;
     }
 
@@ -403,8 +450,13 @@ struct ProgramParser {
             return result;
         } else
         if (tokens[0]=="RETURN") {
-            if (tokens.size()!=2) return nullptr;
-            Return* result = new Return(tabcount, tokens[1]);
+            if (tokens.size()>2) return nullptr;
+            Return* result;
+            if (tokens.size()==2) {
+                result = new Return(tabcount, tokens[1]);
+            } else {
+                result = new Return(tabcount, "");
+            }
             return result;
         } else
         if (tokens[0]=="=") { //call 
@@ -491,7 +543,8 @@ Program fileToProgram(const string& path) {
 
 enum class Type {
     FUNCTION,
-    VARIABLE
+    VARIABLE,
+    POINTER
 };
 
 enum class Mode {
@@ -534,17 +587,18 @@ public:
         throw CompileError("Undeclared function " + name);
     }
 
-    int lookupVar(const string& name) {
+    int lookupVar(const string& name, Type& typ) {
         for (int i=(int)env.size()-1; i>=0; i--) {
-            if (name == env[i].name && env[i].typ == Type::VARIABLE) {
+            if (name == env[i].name && env[i].typ != Type::FUNCTION) {
+                typ = env[i].typ;
                 return env[i].index;
             }
         }
         return -1;
     }
 
-    int resolveVar(const string& name, Mode m) {
-        int peek = lookupVar(name);
+    int resolveVar(const string& name, Mode m, Type& typ) {
+        int peek = lookupVar(name, typ);
         if (m==Mode::DEFINE) {
             if (peek>=0) {
                 throw CompileError("Redeclared " + name);
@@ -552,6 +606,7 @@ public:
             else {
                 int newlabel = getlabel();
                 env.emplace_back(name, Type::VARIABLE, newlabel);
+                typ = Type::VARIABLE;
                 return newlabel;
             }
         }
@@ -570,6 +625,7 @@ public:
             else {
                 int newlabel = getlabel();
                 env.emplace_back(name, Type::VARIABLE, newlabel);
+                typ = Type::VARIABLE;
                 return newlabel;
             }
         }
@@ -585,7 +641,6 @@ public:
 
     int enterForLoop(const string& cname) {
         labels.push(currlabel);
-        skipLine();
         int countup = getlabel();
         int countdown = getlabel();
         env.emplace_back(cname, Type::VARIABLE, countup);
@@ -594,7 +649,6 @@ public:
 
     void enterWhileLoop() {
         labels.push(currlabel);
-        skipLine();
     }
 
     void exitLoop() {
@@ -602,17 +656,9 @@ public:
         labels.pop();
         skiplines.pop();
         env.erase(std::remove_if(env.begin(), env.end(), [lastlabel](const Symbol& x) {
-            return x.typ == Type::VARIABLE && x.index >= lastlabel;
+            return x.typ != Type::FUNCTION && x.index >= lastlabel;
         }), env.end());
-        if (currlabel>lastlabel) {
-            emit->emitSUBROUTINE(currlabel-lastlabel, "/dealloc");
-            emit->emit_edit(emit->getSUBROUTINE(currlabel-lastlabel, "/alloc"),skiplines.top());
-            currlabel = lastlabel;
-        }
-        else {
-            emit->emit_edit("c.2.2\n",skiplines.top());
-        }
-        skiplines.pop();
+        emit->emitCOPY(2,lastlabel);
     }
 
     void skipLine() {
@@ -628,8 +674,9 @@ struct CodeGenerator : Visitor {
             throw CompileError("Syntax error detected");
         }
         dir = p.dirpath;
+        filesystem::remove_all(dir);
         if (!filesystem::create_directory(dir)) {
-            cerr << "Already exists or creation failed" << "\n";
+            cerr << "Creation failed" << "\n";
             return false;
         }
         vector<Symbol> sym;
@@ -668,7 +715,7 @@ struct CodeGenerator : Visitor {
                 filebuf += to_string(p.input[i]) + " ";
             }
         }
-        ofstream file(p.dirpath + "input.txt");
+        ofstream file(p.dirpath + "1nput.txt");
         file << filebuf;
         file.close();
         return true;
@@ -678,7 +725,8 @@ struct CodeGenerator : Visitor {
         o.emit = new MinskyEmitter(path);
         o.emit->path = path;
         for (int i=0; i<(int)ast.params.size(); i++) {
-            o.resolveVar(ast.params[i], Mode::DEFINE);
+            Type typ;
+            o.resolveVar(ast.params[i], Mode::DEFINE, typ);
         }
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
@@ -689,9 +737,11 @@ struct CodeGenerator : Visitor {
         o.emit = nullptr;
     }
     void visit(For& ast, Frame& o) {
-        int srcindex = o.resolveVar(ast.init, Mode::READ);
+        Type typ;
+        int srcindex = o.resolveVar(ast.init, Mode::READ, typ);
+        bool isp = typ == Type::POINTER;
         int downindex = o.enterForLoop(ast.counter);
-        o.emit->emitCOPY(srcindex, downindex);
+        o.emit->emitCOPY(srcindex, downindex, isp);
         o.skipLine();
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
@@ -704,46 +754,58 @@ struct CodeGenerator : Visitor {
     }
     void visit(While& ast, Frame& o) {
         o.enterWhileLoop();
-        int srcindex = o.resolveVar(ast.cond, Mode::READ);
+        Type typ;
+        int srcindex = o.resolveVar(ast.cond, Mode::READ, typ);
+        bool isp = typ == Type::POINTER;
         o.skipLine();
-        o.emit->emitINC(srcindex);
+        o.emit->emitINC(srcindex, isp);
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
         }
         int ifline = o.skiplines.top();
         o.emit->emitJZDEC(2, ifline);
-        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline()), ifline);
+        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
         o.exitLoop();
     }
     void visit(If& ast, Frame& o) {
-        int srcindex = o.resolveVar(ast.cond, Mode::READ);
+        Type typ;
+        int srcindex = o.resolveVar(ast.cond, Mode::READ, typ);
+        bool isp = typ == Type::POINTER;
         o.skipLine();
-        o.emit->emitINC(srcindex); 
+        o.emit->emitINC(srcindex, isp); 
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
         }
         int ifline = o.skiplines.top();
-        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline()), ifline);
+        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
         o.skiplines.pop();
     }
     void visit(Return& ast, Frame& o) {
-        int srcindex = o.resolveVar(ast.ret, Mode::READ);
-        o.emit->emitCOPY(srcindex,1);
+        if (!ast.ret.empty()) {
+            Type typ;
+            int srcindex = o.resolveVar(ast.ret, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            o.emit->emitCOPY(srcindex,1,isp);
+        }
         o.emit->emitHALT();
     }
-    void visit(Lit& ast, Frame& o) {} //not used
-    void visit(Id& ast, Frame& o) {} //not used
     void visit(Call& ast, Frame& o) {
         if (ast.name == "print") {
             if ((int)ast.args.size() > 1) {
                 throw CompileError("Function print expected 0 or 1 arg");
             }
             if (ast.args.empty()) {
-                o.emit->emitSUBROUTINE(0, "/print");
+                o.emit->emitSUBROUTINE(4, "/print");
                 return;
             }
-            int srcindex = o.resolveVar(ast.args[0], Mode::READ);
-            o.emit->emitSUBROUTINE(srcindex, "/print");
+            if (typeid(*ast.args[0])==typeid(Lit)) {
+                throw CompileError("Print does not support constant");
+            }
+            Id* expr = static_cast<Id*>(ast.args[0]);
+            Type typ;
+            int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            o.emit->emitSUBROUTINE(srcindex, "/print", 0, isp);
             return;
         }
         int argcount = o.lookupFun(ast.name);
@@ -758,52 +820,103 @@ struct CodeGenerator : Visitor {
                 o.emit->emitCOPY(FREE_INDEX+i, oldlabel+i);
             }
             for (int i=0; i< argcount; i++) {
-                int srcindex = o.resolveVar(ast.args[i], Mode::READ);
-                o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i);
+                if (typeid(*ast.args[i])==typeid(Id)) {
+                    Id* expr = static_cast<Id*>(ast.args[i]);
+                    Type typ;
+                    int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
+                    bool isp = typ == Type::POINTER;
+                    if (isp) {
+                        throw CompileError("Pointer is not allowed in non-print call");
+                    }
+                    o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i);
+                } else { //Lit
+                    Lit* expr = static_cast<Lit*>(ast.args[i]);
+                    int val = expr->value;
+                    o.emit->emitVAL(FREE_INDEX+i, val);
+                }
             }
-            o.emit->emitSUBROUTINE(3, ast.name);
+            o.emit->emitSUBROUTINE(3, ast.name, argcount+FREE_INDEX-1);
             for (int i=0; i<argcount; i++) {
                 o.emit->emitCOPY(oldlabel+i, FREE_INDEX+i);
+                o.emit->emitCOPY(2, oldlabel+i);
             }
             o.emit->emitSUBROUTINE(argcount, "/dealloc");
             o.currlabel -= argcount;
         } else {
-            o.emit->emitSUBROUTINE(3, ast.name);
+            o.emit->emitSUBROUTINE(3, ast.name, argcount+FREE_INDEX-1);
         } 
     }
     void visit(Assign& ast, Frame& o) {
         int leftindex;
+        bool ispl = false;
+        if (typeid(*ast.rhs) == typeid(Pointer)) {
+            Type typ;
+            Pointer* rightexpr = static_cast<Pointer*>(ast.rhs);
+            leftindex = o.lookupVar(ast.lhs, typ);
+            if (leftindex > 0 && typ != Type::POINTER) {
+                throw CompileError("Type mismatched. Cannot allocate a non-pointer");
+            }
+            if (leftindex < 0) {
+                leftindex = o.getlabel();
+                o.env.emplace_back(ast.lhs, Type::POINTER, leftindex);
+            }
+            int base = o.currlabel;
+            for (int i = 0; i < rightexpr->ref; i++) o.getlabel();
+            o.emit->emitVAL(leftindex, base);
+            for (int i = 0; i < rightexpr->ref; i++) {
+                o.emit->emitCOPY(2, base + i);
+            }
+            return;
+        }
         if (ast.lhs.empty()) leftindex = 4;
         else {
-            leftindex = o.resolveVar(ast.lhs, Mode::WRITE);
+            Type typ;
+            leftindex = o.resolveVar(ast.lhs, Mode::WRITE, typ);
+            ispl = typ == Type::POINTER;
         }
         if (typeid(*ast.rhs) == typeid(Call)) {
             Call* expr = static_cast<Call*>(ast.rhs);
             expr->accept(*this, o);
-            o.emit->emitCOPY(3, leftindex);
-            o.emit->emitCOPY(2, 3);
+            if (expr->name != "print") {
+                o.emit->emitCOPY(3, leftindex, false, ispl);
+                o.emit->emitCOPY(2, 3);
+            }
         } else if (typeid(*ast.rhs) == typeid(Lit)) {
             Lit* expr = static_cast<Lit*>(ast.rhs);
             int num = expr->value;
-            o.emit->emitCOPY(2, leftindex);
-            for (int i=0; i<num; i++) {
-                o.emit->emitINC(leftindex);
-            }
-        } else {
+            o.emit->emitVAL(leftindex, num, ispl);
+        } else if (typeid(*ast.rhs) == typeid(Id)) {
             Id* expr = static_cast<Id*>(ast.rhs);
-            int rightindex = o.lookupVar(expr->name);
+            Type typ;
+            int rightindex = o.lookupVar(expr->name, typ);
+            bool isp = typ == Type::POINTER;
             if (rightindex>0) {
-                o.emit->emitCOPY(rightindex, leftindex);
+                o.emit->emitCOPY(rightindex, leftindex, isp, ispl);
                 return;
             }
-            rightindex = o.lookupFun(expr->name);
-            if (rightindex>0) {
-                throw CompileError("Attempted to call " + expr->name + " with 0 arg");
-            }
             if (expr->name == "print") {
-                expr->name = "/print";
+                o.emit->emitSUBROUTINE(4, "/print");
+            } 
+            else {
+                rightindex = o.lookupFun(expr->name);
+                if (rightindex>0) {
+                    throw CompileError("Attempted to call " + expr->name + " with 0 arg");
+                }
+                o.emit->emitSUBROUTINE(leftindex, expr->name, rightindex+FREE_INDEX-1, ispl);
             }
-            o.emit->emitSUBROUTINE(leftindex, expr->name);
+
+        } else {
+            UnOp* expr = static_cast<UnOp*>(ast.rhs);
+            Type typ;
+            int rightindex = o.resolveVar(expr->name, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            o.emit->emitCOPY(rightindex, leftindex, isp, ispl);
+            if (expr->op == "++") {
+                o.emit->emitINC(rightindex);
+            } else {
+                int line = o.getline();
+                o.emit->emitJZDEC(rightindex, line+1);
+            }
         }
     }
 
