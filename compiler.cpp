@@ -1,15 +1,10 @@
 #include <string>
 #include <fstream>
-#include <sstream>
 #include <iostream>
 #include <vector>
 #include <stack>
 #include <algorithm>
 #include <filesystem>
-#include <stdexcept>
-#include <typeinfo>
-#include <climits>
-#include <cctype>
 
 #define FREE_INDEX 5
 
@@ -207,6 +202,7 @@ public:
 class Stmt : public AST {
 public:
     int depth;
+    bool marked = false;
     virtual ~Stmt() = default;
 };
 
@@ -285,9 +281,9 @@ public:
 class For : public AbStmt {
 public:
     string counter;
-    string init;
+    Term* init;
 
-    For(int depth, const string& counter, const string& init) {
+    For(int depth, const string& counter, Term* init) {
         this->depth = depth;
         this->counter = counter;
         this->init = init;
@@ -325,11 +321,11 @@ public:
 
 class Return : public Stmt {
 public:
-    string ret;
+    Term* term;
 
-    Return(int depth, const string& ret) {
+    Return(int depth, Term* term) {
         this->depth = depth;
-        this->ret = ret;
+        this->term = term;
     }
     void accept(Visitor& v, Frame& o) override {
         v.visit(*this, o);
@@ -434,29 +430,42 @@ struct ProgramParser {
             tokens.push_back(token);
         }
         if (tokens.empty()) return nullptr;
+        bool isDebug = false;
+        if (tokens[0]=="[Debug]") {
+            tokens.erase(tokens.begin());
+            isDebug = true;
+        }
         if (tokens[0]=="FOR") {
             if (tokens.size()!=3) return nullptr;
-            For* result = new For(tabcount, tokens[1], tokens[2]);
+            Term* t = parseTerm(tokens[2]);
+            if (t == nullptr) return nullptr;
+            For* result = new For(tabcount, tokens[1], t);
+            result->marked = isDebug;
             return result;
         } else 
         if (tokens[0]=="WHILE") {
             if (tokens.size()!=2) return nullptr;
             While* result = new While(tabcount, tokens[1]);
+            result->marked = isDebug;
             return result;
         } else
         if (tokens[0]=="IF") {
             if (tokens.size()!=2) return nullptr;
             If* result = new If(tabcount, tokens[1]);
+            result->marked = isDebug;
             return result;
         } else
         if (tokens[0]=="RETURN") {
             if (tokens.size()>2) return nullptr;
             Return* result;
             if (tokens.size()==2) {
-                result = new Return(tabcount, tokens[1]);
+                Term* t = parseTerm(tokens[1]);
+                if (t == nullptr) return nullptr;
+                result = new Return(tabcount, t);
             } else {
-                result = new Return(tabcount, "");
+                result = new Return(tabcount, nullptr);
             }
+            result->marked = isDebug;
             return result;
         } else
         if (tokens[0]=="=") { //call 
@@ -464,6 +473,7 @@ struct ProgramParser {
             Expr* e = parseExpr(tokens);
             if (e == nullptr) return nullptr;
             Assign* result = new Assign(tabcount, "", e);
+            result->marked = isDebug;
             return result;
         } else {
             if (tokens.size()>=2 && tokens[1]=="=") {
@@ -473,6 +483,7 @@ struct ProgramParser {
                 Expr* e = parseExpr(tokens);
                 if (e == nullptr) return nullptr;
                 Assign* result = new Assign(tabcount, lhs, e);
+                result->marked = isDebug;
                 return result;
             }
             else {
@@ -480,6 +491,7 @@ struct ProgramParser {
                 string funname = tokens[0];
                 tokens.erase(tokens.begin());
                 Fundecl* result = new Fundecl(funname, tokens);
+                cout << "Warning: You are not supposed to debug a whole function\n";
                 return result;
             }
         }
@@ -570,6 +582,7 @@ public:
     vector<Symbol> env;
     stack<int> labels;
     stack<int> skiplines;
+    vector<int> debugBreaks;
     MinskyEmitter* emit;
     int currlabel;
 
@@ -729,19 +742,46 @@ struct CodeGenerator : Visitor {
             o.resolveVar(ast.params[i], Mode::DEFINE, typ);
         }
         for (int i=0; i<(int)ast.body.size(); i++) {
+            if (ast.name == "main" && ast.body[i]->marked) {
+                o.debugBreaks.push_back(o.getline());
+            }
             ast.body[i]->accept(*this, o);
+            if (ast.name == "main" && ast.body[i]->marked) {
+                o.debugBreaks.push_back(o.getline());
+            }
         }
         o.emit->emitHALT();
+        if (ast.name == "main") {
+            if (o.debugBreaks.size()>=2 && o.debugBreaks[0]!=o.debugBreaks[1]) {
+                string& s1 = o.emit->buffer[o.debugBreaks[0]-1]; 
+                string& s2 = o.emit->buffer[o.debugBreaks[1]-1]; 
+                s1 = "> " + s1;
+                s2 = "> " + s2;
+            } else if (!o.debugBreaks.empty()) {
+                string& s1 = o.emit->buffer[o.debugBreaks[0]-1]; 
+                s1 = "> " + s1;
+            }
+        }
         o.emit->emit_flush();
         delete o.emit;
         o.emit = nullptr;
     }
     void visit(For& ast, Frame& o) {
-        Type typ;
-        int srcindex = o.resolveVar(ast.init, Mode::READ, typ);
-        bool isp = typ == Type::POINTER;
-        int downindex = o.enterForLoop(ast.counter);
-        o.emit->emitCOPY(srcindex, downindex, isp);
+        int downindex;
+        if (typeid(*ast.init) == typeid(Id)) {
+            Id* t = static_cast<Id*>(ast.init);
+            Type typ;
+            int srcindex = o.resolveVar(t->name, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            downindex = o.enterForLoop(ast.counter);
+            o.emit->emitCOPY(srcindex, downindex, isp);
+        } else {
+            Lit* lit = static_cast<Lit*>(ast.init);
+            int val = lit->value;
+            downindex = o.enterForLoop(ast.counter);
+            o.emit->emitVAL(downindex, val);
+        }
+
         o.skipLine();
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
@@ -781,11 +821,8 @@ struct CodeGenerator : Visitor {
         o.skiplines.pop();
     }
     void visit(Return& ast, Frame& o) {
-        if (!ast.ret.empty()) {
-            Type typ;
-            int srcindex = o.resolveVar(ast.ret, Mode::READ, typ);
-            bool isp = typ == Type::POINTER;
-            o.emit->emitCOPY(srcindex,1,isp);
+        if (ast.term != nullptr) {
+            visitTerm(ast.term, o, 1);
         }
         o.emit->emitHALT();
     }
@@ -917,6 +954,19 @@ struct CodeGenerator : Visitor {
                 int line = o.getline();
                 o.emit->emitJZDEC(rightindex, line+1);
             }
+        }
+    }
+
+    void visitTerm(Term* t, Frame& o, int index) {
+        if (typeid(*t)==typeid(Id)) {
+            Id* expr = static_cast<Id*>(t);
+            Type typ;
+            int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            o.emit->emitCOPY(srcindex, index, isp);
+        } else { //Lit
+            Lit* expr = static_cast<Lit*>(t);
+            o.emit->emitVAL(index, expr->value);
         }
     }
 

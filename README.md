@@ -56,17 +56,11 @@ You can also add comments to your source code (at least one space separated from
 Note
 \*\*: High level run-mode. A whole complete program is a folder (same dirscope as run.exe), containing at least 1 "main" file (entry point), 1 "input.txt" file (input) and recursively all callable subroutines (in this case, do not use absolute path in your src code)
 
+Only **COPY** mode support pointer in the second arg. Also, you are advised not to use pointer in alloc and dealloc, it can cause unexpected behaviors.
+
 ## Limitations
 
-Only support up to INT_MAX (~2*10^9), recursive subroutine calls are expensive. It is "slow". Functions have no headers to describe the expected input.
-
-## Requirements
-
-A physical machine (recompile if you are not using Windows), a text editor (Notepad is enough).
-
-## Credit
-
-Creator: Quy Nhan (version: 10/12/2026)
+Only support up to INT_MAX (~2*10^9), recursive subroutine calls are expensive. It is "slow". Functions have no headers to describe the expected input (but you can comment). Most errors are not reported properly (As you can see, it's just "return -1;")
 
 # Compiler
 
@@ -89,6 +83,8 @@ There are 6 types of statements:
 | FUNDECL | `<name> (paramlist)?` | declares a function |
 | ASSIGN | `x? = <expr>` | Assign expr to x, if no x, value is dumped (expr can be either variable name, function call, literal, post unary operations ++, \-\- SEE NOTE\*\*) |
 
+There are 2 builtin functions: print and malloc, the syntax is `print x?` and `malloc n`. Array and pointer are supported, they are called pointers in this context, but a better description would be movable reference. For example let p be pointer, then calling p would mean call the object p is pointing to, except for ++. \-\- acting directly on the pointer.
+
 NOTE
 \*\*: ASSIGN is the only statement where you can call a function, you cannot nest the calls.
 
@@ -101,13 +97,24 @@ The output is a folder, you can try zipping it (with xor encoding) into a .minsk
 
 ## Limitations
 
-QN lang has not ultilized the feature of pointer and ranged debugging provided by Minsky lang, They (along with array?) might be an upcoming feature.
+QN lang has not ultilized the feature of ranged debugging provided by Minsky lang, debugging and importing is incoming features (you should expect one-line-debug and direct import in the first release)
 
 As it stands, this language is only for education purpose, the QN language is no where convient enough to be used practically.
 
 Here is a small list of cons of the current version of QN that you want to take note:
 
-- Negative literal not supported
-- Binary operations not supported
+- Negative integer, float, string not supported
+- Binary operations not supported (so literally almost all composite expressions do not exist in this language)
 - Nested call not supported
-- Literal in calls not supported 
+- Higher order function not supported
+- Debugging not supported
+- Importing not supported
+- There is no deallocation
+
+## Requirements
+
+A physical machine (recompile if you are not using Windows), a text editor (Notepad is enough).
+
+## Credit
+
+Creator: Quy Nhan (version: 11/12/2026)
