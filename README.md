@@ -68,6 +68,13 @@ Only support up to INT_MAX (~2*10^9), recursive subroutine calls are expensive. 
 
 This compiler is used to compile a higher language (QN lang) than the Minsky lang. It is written in C++. It's parser is weak, body depth is decided by tab (note that only tabs are allowed, spaces are not allowed, in case you're on VSC, change indentation mode).
 
+The register architecture: 
+- 1st register for extracting address of newly alloc pointer (kinda deprecated) and return address of all functions.
+- 2nd register for read only 0 value.
+- 3rd register for actions like swapping, storing temporary objects.
+- 4th register for write only values. (trash can)
+- 5th+ register : from here, they are all free registers (hence FREE_INDEX=5)
+
 **NOTE**: The entension of source code should be *.qn*
 
 ## Syntax and Meaning
@@ -83,7 +90,7 @@ There are 6 types of statements:
 | FUNDECL | `<name> (paramlist)?` | declares a function |
 | ASSIGN | `x? = <expr>` | Assign expr to x, if no x, value is dumped (expr can be either variable name, function call, literal, post unary operations ++, \-\- SEE NOTE\*\*) |
 
-There are 2 builtin functions: print and malloc, the syntax is `print x?` and `malloc n`. Array and pointer are supported, they are called pointers in this context, but a better description would be movable reference. For example let p be pointer, then calling p would mean call the object p is pointing to, except for ++. \-\- acting directly on the pointer.
+There are 2 builtin functions: print and malloc, the syntax is `print x?` and `malloc n`. Array and pointer are supported, they are called pointers in this context, but a better description would be movable reference. For example let p be pointer, then calling p would mean calling the object/register p is pointing to, except for ++. \-\- acting directly on the pointer by shifting it. (becareful with these shift operators, your pointer can easily go mad and point to garbage or the architectural pointers)
 
 NOTE
 \*\*: ASSIGN is the only statement where you can call a function, you cannot nest the calls.
@@ -93,11 +100,17 @@ To compile:
 ./compile name.qn
 ```
 
-The output is a folder, you can try zipping it (with xor encoding) into a .minsky file using pack.py service (pack.py service is not portable, as it is written in python). This is only to mimic the exe file creation since my compiler is not equipped with a linker to provide a one file as output.
+The output is a folder, unfortunately, I didn't not implement a linker so I cannot link all into one file. Eh, but you can compress the folder and encode to make it look like an "executable" file if you want. I am thinking about this feature in a far future.
+
+## Bonus features
+
+- Function always auto return at the end.
+- \[Include\] is used to declare input for the main function (example:  \[Include\] 10 0 3), encouraged to put at the top.
+-  \[Debug\], this is debug feature, you can only add one of this in a line in the main function.
 
 ## Limitations
 
-QN lang has not ultilized the feature of ranged debugging provided by Minsky lang, debugging and importing is incoming features (you should expect one-line-debug and direct import in the first release)
+QN lang has not ultilized the feature of ranged debugging provided by Minsky lang, importing is incoming features (you should expect direct import in the first release)
 
 As it stands, this language is only for education purpose, the QN language is no where convient enough to be used practically.
 
@@ -107,9 +120,14 @@ Here is a small list of cons of the current version of QN that you want to take 
 - Binary operations not supported (so literally almost all composite expressions do not exist in this language)
 - Nested call not supported
 - Higher order function not supported
-- Debugging not supported
+- Multiline debugging not supported
 - Importing not supported
-- There is no deallocation
+- There is no deallocation, you have no control over the memory except malloc.
+- There is no constant keyword, that is, you have no protection over your defined variables
+- For, If accept terminal (id, literal) while While accepts only id. There is no break and continue. (this is actually not hard to implement, so I think this will be added eventually)
+- print cannot print a literal (due to Machine's design)
+
+And, this is not a really a limitation, I just find it unsatisfactory, but entirely expected: COPY and MOVE is instant, you see, if it was not for the convenience, I would never add mode 4 and 5 to the Machine, but imagine you have to load 10^9 one unit per instruction or copy/paste the copy algorithm everywhere. As of now, QN lang still suffer this pain, for example, for simple work like addition and subtraction, you have to use loops to implement, well I can easily add simple instructions like that to my Machine but then it would not be called Minsky machine.
 
 ## Requirements
 
@@ -118,3 +136,8 @@ A physical machine (recompile if you are not using Windows), a text editor (Note
 ## Credit
 
 Creator: Quy Nhan (version: 11/12/2026)
+
+# Update Log
+
+- Single-line Debugging in compile mode is now available.
+- Import feature coming soon.

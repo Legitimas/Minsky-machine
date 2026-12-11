@@ -491,7 +491,9 @@ struct ProgramParser {
                 string funname = tokens[0];
                 tokens.erase(tokens.begin());
                 Fundecl* result = new Fundecl(funname, tokens);
-                cout << "Warning: You are not supposed to debug a whole function\n";
+                if (isDebug) {
+                    cout << "Warning: You are not supposed to debug a whole function\n";
+                }
                 return result;
             }
         }
