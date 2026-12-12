@@ -215,11 +215,13 @@ class Fundecl : public AbStmt {
 public:
     string name;
     vector<string> params;
+    int paramCount;
 
-    Fundecl(const string& name, const vector<string>& params) {
+    Fundecl(const string& name, const vector<string>& params, int count) {
         this->depth = 0;
         this->name = name;
         this->params = params;
+        this->paramCount = count;
     }
     void accept(Visitor& v, Frame& o) override {
         v.visit(*this, o);
@@ -490,7 +492,12 @@ struct ProgramParser {
                 if (tabcount!=0) return nullptr;
                 string funname = tokens[0];
                 tokens.erase(tokens.begin());
-                Fundecl* result = new Fundecl(funname, tokens);
+                Fundecl* result;
+                if (funname == "main" && tokens.size()==2 && tokens[0]=="argc" && tokens[1]=="argv") {
+                    result = new Fundecl("main", tokens, -1);
+                } else {
+                    result = new Fundecl(funname, tokens, tokens.size());
+                }
                 if (isDebug) {
                     cout << "Warning: You are not supposed to debug a whole function\n";
                 }
@@ -707,11 +714,14 @@ struct CodeGenerator : Visitor {
                 throw CompileError("Redeclared function " + tmp);
             } else {
                 if (tmp == "main") {
-                    if (p.input.size() != p.decls[i].params.size()) {
-                        throw CompileError("Expected " + to_string((int)p.decls[i].params.size()) + " inputs");
+                    if (p.decls[i].paramCount<0) {
+                        p.decls[i].paramCount = p.input.size();
+                    } else
+                    if (p.input.size() != p.decls[i].paramCount) {
+                        throw CompileError("Expected " + to_string((int)p.decls[i].paramCount) + " inputs");
                     }
                 }
-                sym.emplace_back(p.decls[i].name, Type::FUNCTION, p.decls[i].params.size());
+                sym.emplace_back(p.decls[i].name, Type::FUNCTION, p.decls[i].paramCount);
             }
         }
         for (int i=0; i<(int)p.decls.size(); i++) {
@@ -739,9 +749,20 @@ struct CodeGenerator : Visitor {
         string path = dir + ast.name;
         o.emit = new MinskyEmitter(path);
         o.emit->path = path;
-        for (int i=0; i<(int)ast.params.size(); i++) {
-            Type typ;
-            o.resolveVar(ast.params[i], Mode::DEFINE, typ);
+        if (ast.name == "main" && ast.params.size()==2 && ast.params[0]=="argc" && ast.params[1]=="argv") {
+            int base = o.currlabel;
+            for (int i=0; i<ast.paramCount; i++) o.getlabel();
+            int index1 = o.getlabel();
+            o.env.emplace_back("argc", Type::VARIABLE, index1);
+            int index2 = o.getlabel();
+            o.env.emplace_back("argv", Type::POINTER, index2);
+            o.emit->emitVAL(index1, ast.paramCount);
+            o.emit->emitVAL(index2, base);
+        } else {
+            for (int i=0; i<(int)ast.params.size(); i++) {
+                Type typ;
+                o.resolveVar(ast.params[i], Mode::DEFINE, typ);
+            }
         }
         for (int i=0; i<(int)ast.body.size(); i++) {
             if (ast.name == "main" && ast.body[i]->marked) {
@@ -822,6 +843,8 @@ struct CodeGenerator : Visitor {
         o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
         o.skiplines.pop();
     }
+
+
     void visit(Return& ast, Frame& o) {
         if (ast.term != nullptr) {
             visitTerm(ast.term, o, 1);
@@ -864,10 +887,7 @@ struct CodeGenerator : Visitor {
                     Type typ;
                     int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
                     bool isp = typ == Type::POINTER;
-                    if (isp) {
-                        throw CompileError("Pointer is not allowed in non-print call");
-                    }
-                    o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i);
+                    o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i, isp);
                 } else { //Lit
                     Lit* expr = static_cast<Lit*>(ast.args[i]);
                     int val = expr->value;
