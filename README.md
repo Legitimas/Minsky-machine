@@ -73,24 +73,28 @@ The register architecture:
 - 2nd register for read only 0 value.
 - 3rd register for actions like swapping, storing temporary objects.
 - 4th register for write only values. (trash can)
-- 5th+ register : from here, they are all free registers (hence FREE_INDEX=5)
+- 5th+ register : from here, they are all free registers (hence `FREE_INDEX=5`)
 
 **NOTE**: The entension of source code should be *.qn*
 
 ## Syntax and Meaning
 
-There are 6 types of statements:
+There are 10 types of statements:
 
 | Keyword | Syntax | Meaning |
 |---|---|---|
 | FOR | `FOR i x` | i is countup variable, it is not protected, there is another protected countdown variable initialized with x |
 | WHILE | `WHILE x` | Looping while x is positive |
-| IF | `IF x` | Execute body if x is postive, no else branch |
+| IF | `IF x` | Execute body if x is postive, no else branch, IF stmt is scoped (decls inside is not visible outside) |
 | RETURN | `RETURN x?` | Return value of x, if no x, it halts the program |
 | FUNDECL | `<name> (paramlist)?` | declares a function |
 | ASSIGN | `x? = <expr>` | Assign expr to x, if no x, value is dumped (expr can be either variable name, function call, literal, post unary operations ++, \-\- SEE NOTE\*\*) |
+| BREAK | `BREAK` | Breaking loop |
+| CONTINUE | `CONTINUE` | Continuing loop |
+| POINTTO | `p -> x` | Actual assignment for pointers, if x is variable, p points to x, if x is pointer, p copies x |
+| ACTION | `ACT .inname p n` | Passing an array to a action function (action function with its name starting with '.') |
 
-There are 2 builtin functions: print and malloc, the syntax is `print x?` and `malloc n`. Array and pointer are supported, they are called pointers in this context, but a better description would be movable reference. For example let p be pointer, then calling p would mean calling the object/register p is pointing to, except for ++. \-\- acting directly on the pointer by shifting it. (becareful with these shift operators, your pointer can easily go mad and point to garbage or the architectural pointers)
+There are 2 builtin functions: print and malloc, the syntax is `print x?` and `malloc n`. Array and pointer are supported, they are called pointers in this context, but a better description would be movable reference. For example let p be pointer, then calling p would mean calling the object/register p is pointing to, except for ++. \-\- acting directly on the pointer by shifting it and -> (pointer assignment). (becareful with these shift operators, your pointer can easily go mad and point to garbage or the architectural pointers)
 
 NOTE
 \*\*: ASSIGN is the only statement where you can call a function, you cannot nest the calls.
@@ -107,6 +111,7 @@ The output is a folder, unfortunately, I didn't not implement a linker so I cann
 - Function always auto return at the end.
 - \[Include\] is used to declare input for the main function (example:  \[Include\] 10 0 3), encouraged to put at the top.
 -  \[Debug\], this is debug feature, you can only add one of this in a line in the main function.
+- Comments starts with "\\\\"
 
 ## Limitations
 
@@ -116,16 +121,18 @@ As it stands, this language is only for education purpose, the QN language is no
 
 Here is a small list of cons of the current version of QN that you want to take note:
 
-- Negative integer, float, string not supported
-- Binary operations not supported (so literally almost all composite expressions do not exist in this language)
+- Negative integer, float, string, char not supported
+- Binary operations not supported (so literally almost all composite expressions DO NOT EXIST in this language, for that reason, I would call this an anti-expression lang)
 - Nested call not supported
+- You cannot pass a pointer to a function call (except action function)
 - Higher order function not supported
 - Multiline debugging not supported
 - Importing not supported
-- There is no deallocation, you have no control over the memory except malloc.
+- There is no deallocation, you have no control over the memory except malloc
 - There is no constant keyword, that is, you have no protection over your defined variables
-- For, If accept terminal (id, literal) while While accepts only id. There is no break and continue. (this is actually not hard to implement, so I think this will be added eventually)
+- For, If accept terminal (id, literal) while While accepts only id.
 - print cannot print a literal (due to Machine's design)
+- Runtime allocation has not been implemented (although the Machine do have this feature)
 
 And, this is not a really a limitation, I just find it unsatisfactory, but entirely expected: COPY and MOVE is instant, you see, if it was not for the convenience, I would never add mode 4 and 5 to the Machine, but imagine you have to load 10^9 one unit per instruction or copy/paste the copy algorithm everywhere. As of now, QN lang still suffer this pain, for example, for simple work like addition and subtraction, you have to use loops to implement, well I can easily add simple instructions like that to my Machine but then it would not be called Minsky machine.
 
@@ -135,9 +142,9 @@ A physical machine (recompile if you are not using Windows), a text editor (Note
 
 ## Credit
 
-Creator: Quy Nhan (version: 11/12/2026)
+Creator: Quy Nhan (version: 15/12/2026)
 
 # Update Log
 
-- Single-line Debugging in compile mode is now available.
-- Import feature coming soon.
+- Added complete control flow feature.
+- Added comments.

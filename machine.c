@@ -69,8 +69,10 @@ void debugLine(Line* line) {
     }
     else if (line->mode==4) { 
         printf("Copy %s %d into %s %d", indicator1, line->reg, indicator2, line->move);
-    } else { //mode 5
+    } else if (line->mode==5) {
         printf("Set %s %d into %d", indicator1, line->reg, line->move);
+    } else { //mode 6
+        printf("Call %s by %s %d", line->link, indicator1, line->reg);
     }
 }
 
@@ -140,6 +142,9 @@ Line str2line(char* str, int bound) {
     else if (strcmp(fst, "v")==0) {
         mode = 5;
     }
+    else if (strcmp(fst, "x")==0) {
+        mode = 6;
+    }
     else mode = -1;
     int reg;
     int move;
@@ -152,7 +157,7 @@ Line str2line(char* str, int bound) {
             reg = 1;
             move = 1;
         }
-    } else if (mode==3) {
+    } else if (mode==3 || mode==6) {
         if (sndlen>0) reg = atoi(snd); else reg = 0; 
         move = 1;
         link = malloc(strlen(trd)+1);
@@ -393,10 +398,48 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             regs[mov-1] = regs[reg-1];
             cursor++;
         }
-        else {
+        else if (pc->mode == 5) {
             if (pc->move < 0) return -1;
             regs[reg-1] = pc->move;
             cursor++;
+        } else { //mode 6
+            char* subpath = pc->link;
+            int arglen = 1;
+            char* tmp = malloc(strlen(subpath)+1);
+            strcpy(tmp, subpath);
+            char *sep = strchr(tmp, ':');
+            if (sep != NULL) {
+                *sep = '\0';   
+                char *number = sep + 1;
+                arglen = atoi(number);
+            }
+            char* totalpath = append(dir,tmp);
+
+            int maxIndex = 1;
+            Program* subprog = file2prog(totalpath, &maxIndex);
+            if (subprog == NULL) return -1;
+            int n = arglen - 2;
+            int start = regs[pc->reg-1] - 1;
+            if (n < 0 || start < 0 || start + n > regcount) return -1;
+            int extra = 0;
+            for (int i=0; i<subprog->count; i++) {
+                Line* l = subprog->prog + i;
+                if (l->mode==3 && strcmp(l->link, "/alloc")==0 && l->reg > extra) extra = l->reg;
+            }
+            int base = (maxIndex > FREE_INDEX+1 ? maxIndex : FREE_INDEX+1) + extra;
+            int* sub = calloc(base + n, sizeof(int));
+            sub[FREE_INDEX-1] = n;        
+            sub[FREE_INDEX] = base + 1;    
+            memcpy(sub+base, regs+start, n*sizeof(int));                 
+            int r = execute(subprog, base + n, &sub, isDebug, dir);
+            if (r >= 0) memcpy(regs+start, sub+base, n*sizeof(int));   
+            free(sub);
+            if (isDebug) printf("[EXEC] action %s done\n", subpath);
+            cursor++;
+            freeProgram(subprog);
+            free(tmp);
+            free(totalpath);
+            if (r < 0) return -1;
         }
         if (cursor >= p->count) {
             return -1;
@@ -413,10 +456,11 @@ int subroutine(char* path, int regcount, const int* regs, int** newregs, int isD
     int maxIndex = 1;
     Program* p = file2prog(path, &maxIndex);
     if (p == NULL) return 1;
-    if (argcount < 0 || (argcount > maxIndex && argcount <= regcount)) {
+    if (argcount < 0) {
         freeProgram(p);
-        return 1;  
+        return 1;
     }
+    if (argcount > maxIndex) maxIndex = argcount;
     *newregs = malloc(sizeof(int)*maxIndex);
     int mincount = (argcount < regcount) ? argcount : regcount;
     for (int i=0; i<mincount; i++) {

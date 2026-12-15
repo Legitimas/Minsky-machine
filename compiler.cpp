@@ -5,6 +5,8 @@
 #include <stack>
 #include <algorithm>
 #include <filesystem>
+#include <climits>
+#include <sstream>
 
 #define FREE_INDEX 5
 
@@ -88,6 +90,11 @@ struct MinskyEmitter {
         buffer.push_back("h..\n");
     }
 
+    void emitACTION(int r, string path, int arglen) {
+        lin++;
+        buffer.push_back("x." + to_string(r) + "." + path + ":" + to_string(arglen) + "\n");
+    }
+
     string getJZDEC(int r, int l, bool isp = false) {
         string p = "";
         if (isp) p = "*";
@@ -122,6 +129,10 @@ class Lit;
 class Id;
 class Call;
 class Frame;
+class Action;
+class Break;
+class Continue;
+class PointTo;
 
 class Visitor {
 public:
@@ -132,6 +143,10 @@ public:
     virtual void visit(Assign& ast, Frame& o) = 0;
     virtual void visit(Return& ast, Frame& o) = 0;
     virtual void visit(Call& ast, Frame& o) = 0;
+    virtual void visit(Action& ast, Frame& o) = 0;
+    virtual void visit(Break& ast, Frame& o) = 0;
+    virtual void visit(Continue& ast, Frame& o) = 0;
+    virtual void visit(PointTo& ast, Frame& o) = 0;
     virtual ~Visitor() = default;
 };
 
@@ -334,6 +349,61 @@ public:
     }
 };
 
+class Action : public Stmt {
+public:
+    int arglen;
+    string name;
+    string arg;
+
+    Action(int depth, const string& name, const string& arg, int arglen) {
+        this->depth = depth;
+        this->arglen = arglen;
+        this->arg = arg;
+        this->name = name;
+    }
+    void accept(Visitor& v, Frame& o) override {
+        v.visit(*this, o);
+    }
+};
+
+class Break : public Stmt {
+public:
+    Break(int depth) {
+        this->depth = depth;
+    }
+
+    void accept(Visitor& v, Frame& o) override {
+        v.visit(*this, o);
+    }
+};
+
+class Continue : public Stmt {
+public:
+    Continue(int depth) {
+        this->depth = depth;
+    }
+
+    void accept(Visitor& v, Frame& o) override {
+        v.visit(*this, o);
+    }
+};
+
+class PointTo : public Stmt {
+public:
+    string lhs;
+    string rhs;
+
+    PointTo(int depth, const string& lhs, const string& rhs) {
+        this->depth = depth;
+        this->lhs = lhs;
+        this->rhs = rhs;
+    }
+
+    void accept(Visitor& v, Frame& o) override {
+        v.visit(*this, o);
+    }
+};
+
 struct ProgramParser {
     stack<Stmt*> stk;
     int currdepth() {
@@ -435,6 +505,7 @@ struct ProgramParser {
         bool isDebug = false;
         if (tokens[0]=="[Debug]") {
             tokens.erase(tokens.begin());
+            if (tokens.empty()) return nullptr;
             isDebug = true;
         }
         if (tokens[0]=="FOR") {
@@ -451,6 +522,18 @@ struct ProgramParser {
             result->marked = isDebug;
             return result;
         } else
+        if (tokens[0] == "BREAK") {
+            if (tokens.size()!=1) return nullptr;
+            Break* result = new Break(tabcount);
+            result->marked = isDebug;
+            return result;
+        }
+        if (tokens[0] == "CONTINUE") {
+            if (tokens.size()!=1) return nullptr;
+            Continue* result = new Continue(tabcount);
+            result->marked = isDebug;
+            return result;
+        }
         if (tokens[0]=="IF") {
             if (tokens.size()!=2) return nullptr;
             If* result = new If(tabcount, tokens[1]);
@@ -477,6 +560,14 @@ struct ProgramParser {
             Assign* result = new Assign(tabcount, "", e);
             result->marked = isDebug;
             return result;
+        } else
+        if (tokens[0] == "ACT") {
+            if (tokens.size()!=4) return nullptr;
+            int val;
+            if (!parseNat(tokens[3], val)) return nullptr;
+            Action* result = new Action(tabcount, tokens[1], tokens[2], val);
+            result->marked = isDebug;
+            return result;
         } else {
             if (tokens.size()>=2 && tokens[1]=="=") {
                 string lhs = tokens[0];
@@ -485,6 +576,11 @@ struct ProgramParser {
                 Expr* e = parseExpr(tokens);
                 if (e == nullptr) return nullptr;
                 Assign* result = new Assign(tabcount, lhs, e);
+                result->marked = isDebug;
+                return result;
+            }
+            else if (tokens.size()==3 && tokens[1]=="->") {
+                PointTo* result = new PointTo(tabcount, tokens[0], tokens[2]);
                 result->marked = isDebug;
                 return result;
             }
@@ -527,6 +623,7 @@ Program fileToProgram(const string& path) {
     bool hasInput = false; 
     while (getline(file, line)) {
         lineno++;
+        line = line.substr(0, line.find("///"));
         if (isBlank(line)) continue;
         istringstream iss(line);
         string first;
@@ -591,7 +688,10 @@ public:
     vector<Symbol> env;
     stack<int> labels;
     stack<int> skiplines;
+    stack<vector<int>> breaklines;
+    stack<vector<int>> contlines;
     vector<int> debugBreaks;
+    
     MinskyEmitter* emit;
     int currlabel;
 
@@ -653,7 +753,7 @@ public:
         }
     }
 
-    int getline() {
+    int getline() const {
         return emit->lin;
     }
 
@@ -666,21 +766,34 @@ public:
         int countup = getlabel();
         int countdown = getlabel();
         env.emplace_back(cname, Type::VARIABLE, countup);
+        breaklines.push(vector<int>());
+        contlines.push(vector<int>());
         return countdown;
     }
 
     void enterWhileLoop() {
         labels.push(currlabel);
+        breaklines.push(vector<int>());
+        contlines.push(vector<int>());
     }
 
-    void exitLoop() {
+    void exitLoop(int cont) {
         int lastlabel = labels.top();
         labels.pop();
         skiplines.pop();
         env.erase(std::remove_if(env.begin(), env.end(), [lastlabel](const Symbol& x) {
             return x.typ != Type::FUNCTION && x.index >= lastlabel;
         }), env.end());
+        int final_line = getline();
         emit->emitCOPY(2,lastlabel);
+        for (auto& it : breaklines.top()) {
+            emit->emit_edit(emit->getJZDEC(2, final_line), it);
+        }
+        breaklines.pop();
+        for (auto& it : contlines.top()) {
+            emit->emit_edit(emit->getJZDEC(2, cont), it);
+        }
+        contlines.pop();
     }
 
     void skipLine() {
@@ -764,6 +877,8 @@ struct CodeGenerator : Visitor {
                 o.resolveVar(ast.params[i], Mode::DEFINE, typ);
             }
         }
+        if (ast.name[0]=='.' && ast.params.size()==2)
+            o.env.back().typ = Type::POINTER;
         for (int i=0; i<(int)ast.body.size(); i++) {
             if (ast.name == "main" && ast.body[i]->marked) {
                 o.debugBreaks.push_back(o.getline());
@@ -809,11 +924,12 @@ struct CodeGenerator : Visitor {
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
         }
+        int conttarget = o.getline();
         o.emit->emitINC(downindex-1);
         int ifline = o.skiplines.top();
         o.emit->emitJZDEC(2, ifline);
         o.emit->emit_edit(o.emit->getJZDEC(downindex, o.getline()), ifline);
-        o.exitLoop();
+        o.exitLoop(conttarget);
     }
     void visit(While& ast, Frame& o) {
         o.enterWhileLoop();
@@ -828,9 +944,10 @@ struct CodeGenerator : Visitor {
         int ifline = o.skiplines.top();
         o.emit->emitJZDEC(2, ifline);
         o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
-        o.exitLoop();
+        o.exitLoop(ifline);
     }
     void visit(If& ast, Frame& o) {
+        size_t mark = o.env.size(); 
         Type typ;
         int srcindex = o.resolveVar(ast.cond, Mode::READ, typ);
         bool isp = typ == Type::POINTER;
@@ -842,6 +959,7 @@ struct CodeGenerator : Visitor {
         int ifline = o.skiplines.top();
         o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
         o.skiplines.pop();
+        o.env.erase(o.env.begin() + mark, o.env.end());
     }
 
 
@@ -887,7 +1005,10 @@ struct CodeGenerator : Visitor {
                     Type typ;
                     int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
                     bool isp = typ == Type::POINTER;
-                    o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i, isp);
+                    if (isp) {
+                        throw CompileError("Pointers are not allowed in normal calls. Try using actions.");
+                    }
+                    o.emit->emitCOPY((srcindex < argcount + FREE_INDEX) ? srcindex + oldlabel - FREE_INDEX : srcindex, FREE_INDEX+i);
                 } else { //Lit
                     Lit* expr = static_cast<Lit*>(ast.args[i]);
                     int val = expr->value;
@@ -976,6 +1097,51 @@ struct CodeGenerator : Visitor {
                 int line = o.getline();
                 o.emit->emitJZDEC(rightindex, line+1);
             }
+        }
+    }
+
+    void visit(Action& ast, Frame& o) {
+        int argcount = o.lookupFun(ast.name);
+        if (argcount != 2 || ast.name[0] != '.') {
+            throw CompileError("This function (" + ast.name + ") is not an action");
+        }
+        Type typ;
+        int srcIndex = o.resolveVar(ast.arg, Mode::READ, typ);
+        if (typ != Type::POINTER) {
+            throw CompileError(ast.arg + " is not a pointer");
+        }
+        o.emit->emitACTION(srcIndex, ast.name, ast.arglen + 2);
+    }
+
+    void visit(Break& ast, Frame& o) {
+        if (o.breaklines.empty()) {
+            throw CompileError("Invalid control flow (break)");
+        }
+        o.breaklines.top().push_back(o.getline());
+        o.emit->emit_skip();
+    }
+
+    void visit(Continue& ast, Frame& o) {
+        if (o.contlines.empty()) {
+            throw CompileError("Invalid control flow (continue)");
+        }
+        o.contlines.top().push_back(o.getline());
+        o.emit->emit_skip();
+    }
+
+    void visit(PointTo& ast, Frame& o) {
+        Type srctyp;
+        int srcindex = o.resolveVar(ast.lhs, Mode::READ, srctyp);
+        if (srctyp != Type::POINTER) {
+            throw CompileError("Cannot let non-pointer point to something");
+        }
+        Type desttyp;
+        int destindex = o.resolveVar(ast.rhs, Mode::READ, desttyp);
+        if (desttyp == Type::VARIABLE) {
+            o.emit->emitVAL(srcindex, destindex);
+        }
+        else if (desttyp == Type::POINTER) {
+            o.emit->emitCOPY(destindex, srcindex);
         }
     }
 
