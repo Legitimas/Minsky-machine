@@ -224,10 +224,10 @@ Program* file2prog(char* path, int* maxIndex) {
             continue;
         }
         *(p->prog + index) = str2line(s, linecount);
-        if (strstr(s, "/alloc") != NULL) {
+        if (strstr(s, "/alloc") != NULL && !(p->prog+index)->isp) {
             delta += (p->prog + index)->reg;
         }
-        else if (strstr(s, "/dealloc") != NULL) {
+        else if (strstr(s, "/dealloc") != NULL && !(p->prog+index)->isp) {
             delta -= (p->prog + index)->reg;
         }
         else {
@@ -276,8 +276,11 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
         if (pc->isp) {
             int tmp = reg;
             reg = regs[reg-1];
-            if (reg-1<0 || reg-1>=regcount) {
-                return -1;
+            int isAlloc = pc->mode==3 && (strcmp(pc->link,"/alloc")==0 || strcmp(pc->link,"/dealloc")==0);
+            if (!isAlloc) {
+                if (reg-1<0 || reg-1>=regcount) {
+                    return -1;
+                }
             }
             if (isDebugg) {
                 printf("Reg %d deref to reg %d\n", tmp, reg);
@@ -421,12 +424,7 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             int n = arglen - 2;
             int start = regs[pc->reg-1] - 1;
             if (n < 0 || start < 0 || start + n > regcount) return -1;
-            int extra = 0;
-            for (int i=0; i<subprog->count; i++) {
-                Line* l = subprog->prog + i;
-                if (l->mode==3 && strcmp(l->link, "/alloc")==0 && l->reg > extra) extra = l->reg;
-            }
-            int base = (maxIndex > FREE_INDEX+1 ? maxIndex : FREE_INDEX+1) + extra;
+            int base = (maxIndex > FREE_INDEX+1 ? maxIndex : FREE_INDEX+1);
             int* sub = calloc(base + n, sizeof(int));
             sub[FREE_INDEX-1] = n;        
             sub[FREE_INDEX] = base + 1;    

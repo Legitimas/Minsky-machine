@@ -1,0 +1,8 @@
+f a b c
+	= print a
+	= print b
+	= print c
+main
+	p = malloc 1
+	p = 9
+	= f 1 2 p

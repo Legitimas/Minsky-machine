@@ -207,9 +207,9 @@ public:
 
 class Pointer : public Expr {
 public:
-    int ref;
+    Term* ref;
 
-    Pointer(int ref) {
+    Pointer(Term* ref) {
         this->ref = ref;
     }
 };
@@ -469,11 +469,9 @@ struct ProgramParser {
             return new UnOp(raw[0], raw[1]);
         }
         if (raw.size()==2 && raw[0] == "malloc") {
-            int val;
-            if (!parseNat(raw[1], val)) {
-                return nullptr;
-            }
-            return new Pointer(val);
+            Term* t = parseTerm(raw[1]);
+            if (t == nullptr) return nullptr;
+            return new Pointer(t);
         }
         string name = raw[0];
         vector<Term*> terms;
@@ -978,14 +976,9 @@ struct CodeGenerator : Visitor {
                 o.emit->emitSUBROUTINE(4, "/print");
                 return;
             }
-            if (typeid(*ast.args[0])==typeid(Lit)) {
-                throw CompileError("Print does not support constant");
-            }
-            Id* expr = static_cast<Id*>(ast.args[0]);
-            Type typ;
-            int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
-            bool isp = typ == Type::POINTER;
-            o.emit->emitSUBROUTINE(srcindex, "/print", 0, isp);
+            evaluateTerm(ast.args[0], o);
+            o.emit->emitSUBROUTINE(3, "/print", 0);
+            o.emit->emitCOPY(2, 3);
             return;
         }
         int argcount = o.lookupFun(ast.name);
@@ -994,7 +987,6 @@ struct CodeGenerator : Visitor {
         } 
         int oldlabel = o.currlabel;
         if (argcount >= 1) {
-            o.emit->emitSUBROUTINE(argcount, "/alloc");
             for (int i=0; i<argcount; i++) {
                 o.getlabel();
                 o.emit->emitCOPY(FREE_INDEX+i, oldlabel+i);
@@ -1020,7 +1012,6 @@ struct CodeGenerator : Visitor {
                 o.emit->emitCOPY(oldlabel+i, FREE_INDEX+i);
                 o.emit->emitCOPY(2, oldlabel+i);
             }
-            o.emit->emitSUBROUTINE(argcount, "/dealloc");
             o.currlabel -= argcount;
         } else {
             o.emit->emitSUBROUTINE(3, ast.name, argcount+FREE_INDEX-1);
@@ -1041,11 +1032,11 @@ struct CodeGenerator : Visitor {
                 o.env.emplace_back(ast.lhs, Type::POINTER, leftindex);
             }
             int base = o.currlabel;
-            for (int i = 0; i < rightexpr->ref; i++) o.getlabel();
             o.emit->emitVAL(leftindex, base);
-            for (int i = 0; i < rightexpr->ref; i++) {
-                o.emit->emitCOPY(2, base + i);
-            }
+            evaluateTerm(rightexpr->ref, o);
+            o.emit->emitSUBROUTINE(3, "/alloc", 0, true); 
+            o.emit->emitCOPY(2,3);
+            o.emit->emitCOPY(1, leftindex);   
             return;
         }
         if (ast.lhs.empty()) leftindex = 4;
@@ -1156,6 +1147,20 @@ struct CodeGenerator : Visitor {
             Lit* expr = static_cast<Lit*>(t);
             o.emit->emitVAL(index, expr->value);
         }
+    }
+
+    int evaluateTerm(Term* t, Frame& o) {
+        if (typeid(*t)==typeid(Id)) {
+            Id* expr = static_cast<Id*>(t);
+            Type typ;
+            int srcindex = o.resolveVar(expr->name, Mode::READ, typ);
+            bool isp = typ == Type::POINTER;
+            o.emit->emitCOPY(srcindex, 3, isp);
+        } else { //Lit
+            Lit* expr = static_cast<Lit*>(t);
+            o.emit->emitVAL(3, expr->value);
+        }
+        return 3;
     }
 
 };
