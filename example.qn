@@ -1,8 +1,163 @@
-f a b c
-	= print a
-	= print b
-	= print c
-main
-	p = malloc 1
-	p = 9
-	= f 1 2 p
+[Input] 5 3
+
+// full feature test, expected output is listed in the reply
+main n m
+	a = 7
+	b = 3
+	// arithmetic and comparison
+	x = a + b
+	= print x
+	x = a - b
+	= print x
+	x = b - a // saturates at 0
+	= print x
+	x = a * b
+	= print x
+	x = a == b
+	= print x
+	x = a == 7
+	= print x
+	x = 1 + 2 + 3
+	= print x
+	= print 99
+
+	// not
+	y = 0
+	t = ! y
+	u = ! a
+	w = ! u
+	= print t
+	= print u
+	= print w
+
+	// WHILE with a variable condition, iterative and recursive factorial
+	f = 1
+	k = n
+	WHILE k
+		f = f * k
+		k = k - 1
+	= print f
+	r = fact n
+	= print r
+	z0 = 0
+	r0 = fact z0
+	= print r0
+
+	// scoping of IF, and ++ / --
+	IF a
+		tmp = 5
+		= print tmp
+	tmp = 1 + 1
+	= print tmp
+	c2 = 5
+	= c2 ++
+	= c2 ++
+	= c2 --
+	= print c2
+
+	// runtime malloc, filled with squares
+	p = malloc n
+	hp = malloc 1
+	hp -> p
+	c = 0
+	FOR i n
+		c = c + 1
+		sq = c * c
+		p = sq
+		= p ++
+	p -> hp
+	total = 0
+	FOR i n
+		v = p
+		total = total + v
+		= p ++
+	= print total
+	p -> hp
+
+	// action with operators inside
+	ACT .scale p 5
+	total = 0
+	FOR i n
+		v = p
+		total = total + v
+		= p ++
+	= print total
+	p -> hp
+
+	// BREAK inside WHILE
+	v = 0
+	go = 1
+	steps = 0
+	WHILE go
+		v = p
+		= p ++
+		steps = steps + 1
+		hit = v == 19
+		IF hit
+			BREAK
+	= print steps
+	= print v
+	p -> hp
+
+	// CONTINUE inside FOR
+	cnt = 0
+	FOR i n
+		v = p
+		= p ++
+		e = v == 9
+		IF e
+			CONTINUE
+		cnt = cnt + 1
+	= print cnt
+	p -> hp
+
+	// pointer to a variable, written through with an expression
+	x = 10
+	q = malloc 1
+	q -> x
+	q = q + 5
+	= print x
+
+	// malloc with a variable size inside a function
+	z = sumsq m
+	= print z
+
+	// WHILE nested in FOR
+	FOR r 2
+		left = 2
+		WHILE left
+			= print left
+			left = left - 1
+
+fact k
+	IF k
+		km = k - 1
+		rest = fact km
+		res = k * rest
+		RETURN res
+	RETURN 1
+
+sumsq k
+	w = malloc k
+	hw = malloc 1
+	hw -> w
+	c = 0
+	FOR i k
+		c = c + 1
+		sq = c * c
+		w = sq
+		= w ++
+	w -> hw
+	s = 0
+	FOR i k
+		v = w
+		s = s + v
+		= w ++
+	RETURN s
+
+.scale n arr
+	FOR i n
+		x = arr
+		y = x + x + 1
+		arr = y
+		= arr ++

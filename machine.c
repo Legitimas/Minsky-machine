@@ -3,6 +3,16 @@
 #include <stdlib.h>
 
 static const int FREE_INDEX = 5;
+const int moveIsReg[] = {4, 8, 9, 10, 11};
+
+int isSpecial(const int arr[], int size, int target) {
+    for (int i=0; i<size; i++) {
+        if (arr[i] == target) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 typedef struct {
     int mode;
@@ -71,8 +81,18 @@ void debugLine(Line* line) {
         printf("Copy %s %d into %s %d", indicator1, line->reg, indicator2, line->move);
     } else if (line->mode==5) {
         printf("Set %s %d into %d", indicator1, line->reg, line->move);
-    } else { //mode 6
+    } else if (line->mode==6) { 
         printf("Call %s by %s %d", line->link, indicator1, line->reg);
+    } else if (line->mode==7) {
+        printf("Get sign of %s %d", indicator1, line->reg);
+    } else if (line->mode==8) {
+        printf("Add %s %d with %s %d", indicator1, line->reg, indicator2, line->move);
+    } else if (line->mode==9) {
+        printf("Subtract %s %d by %s %d", indicator1, line->reg, indicator2, line->move);
+    } else if (line->mode==10) {
+        printf("Muliply %s %d with %s %d", indicator1, line->reg, indicator2, line->move);
+    } else { //mode 11
+        printf("Check if %s %d is equal to %s %d", indicator1, line->reg, indicator2, line->move);
     }
 }
 
@@ -145,6 +165,21 @@ Line str2line(char* str, int bound) {
     else if (strcmp(fst, "x")==0) {
         mode = 6;
     }
+    else if (strcmp(fst, "not")==0) {
+        mode = 7;
+    }
+    else if (strcmp(fst, "add")==0) {
+        mode = 8;
+    }
+    else if (strcmp(fst, "sub")==0) {
+        mode = 9;
+    }
+    else if (strcmp(fst, "mul")==0) {
+        mode = 10;
+    }
+    else if (strcmp(fst, "eql")==0) {
+        mode = 11;
+    }
     else mode = -1;
     int reg;
     int move;
@@ -152,7 +187,7 @@ Line str2line(char* str, int bound) {
     if (mode <= 2) {
         if (sndlen>0) reg = atoi(snd); else reg = 1;
         if (trdlen>0) move = atoi(trd); else move = 1;
-        if (mode<0 || move<1 || move>bound || (ispr && mode != 4)) {
+        if (mode<0 || move<1 || move>bound) {
             mode = -1;
             reg = 1;
             move = 1;
@@ -162,7 +197,10 @@ Line str2line(char* str, int bound) {
         move = 1;
         link = malloc(strlen(trd)+1);
         strcpy(link, trd);
-    } else { //mode 4 and 5
+    } else if (mode==7) {
+        reg = atoi(snd);
+        if (trdlen>0) move = atoi(trd); else move = 1;
+    } else { //mode 4,5,8 -> 11
         reg = atoi(snd);
         move = atoi(trd);
     }
@@ -233,7 +271,7 @@ Program* file2prog(char* path, int* maxIndex) {
         else {
             int rel_index = (p->prog + index)->reg - delta;
             *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;  
-            if ((p->prog + index)->mode == 4) {
+            if (isSpecial(moveIsReg, 5, (p->prog + index)->mode)) {
                 rel_index = (p->prog + index)->move - delta;
                 *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;
             }
@@ -243,6 +281,24 @@ Program* file2prog(char* path, int* maxIndex) {
     }
     fclose(file); 
     return p;   
+}
+
+int preprocessLine(int snd, int regcount, const int* regs, int ispr, int isDebugg) {
+    if (snd <= 0 || snd > regcount) {
+        return -1;
+    }
+    int tmp = snd;
+    int mov = snd;
+    if (ispr) {
+        mov = regs[snd-1];
+        if (mov <= 0 || mov > regcount) {
+            return -1;
+        }
+        if (isDebugg) {
+            printf("Reg %d deref to reg %d\n", tmp, mov);
+        }
+    }
+    return mov;
 }
 
 int subroutine(char* path, int regcount, const int* regs, int** newregs, int isDebug, char* dir, int argcount); //forward decl
@@ -384,20 +440,8 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             cursor++;
         }
         else if (pc->mode==4) {
-            if (pc->move <= 0 || pc->move > regcount) {
-                return -1;
-            }
-            int tmp = pc->move;
-            int mov = pc->move;
-            if (pc->ispr) {
-                mov = regs[pc->move-1];
-                if (mov <= 0 || mov > regcount) {
-                    return -1;
-                }
-                if (isDebugg) {
-                    printf("Reg %d deref to reg %d\n", tmp, mov);
-                }
-            }
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
             regs[mov-1] = regs[reg-1];
             cursor++;
         }
@@ -405,16 +449,19 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             if (pc->move < 0) return -1;
             regs[reg-1] = pc->move;
             cursor++;
-        } else { //mode 6
+        } 
+        else if (pc->mode == 6) {
             char* subpath = pc->link;
-            int arglen = 1;
+            int arglen = 2;
             char* tmp = malloc(strlen(subpath)+1);
             strcpy(tmp, subpath);
             char *sep = strchr(tmp, ':');
             if (sep != NULL) {
                 *sep = '\0';   
                 char *number = sep + 1;
-                arglen = atoi(number);
+                int thisindex = atoi(number);
+                if (thisindex < 1 || thisindex > regcount) return -1;
+                arglen = regs[thisindex-1] + 2;
             }
             char* totalpath = append(dir,tmp);
 
@@ -438,6 +485,39 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             free(tmp);
             free(totalpath);
             if (r < 0) return -1;
+        }
+        else if (pc->mode == 7) {
+            regs[0] = regs[reg-1] == 0;
+            cursor++;
+        }
+        else if (pc->mode == 8) {
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
+            regs[0] = regs[reg-1] + regs[mov-1];
+            cursor++; 
+        }
+        else if (pc->mode == 9) {
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
+            int subtracted = regs[reg-1] - regs[mov-1];
+            if (subtracted>=0) {
+                regs[0] = subtracted;
+            } else {
+                regs[0] = 0;
+            }
+            cursor++; 
+        }
+        else if (pc->mode == 10) {
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
+            regs[0] = regs[mov-1]*regs[reg-1];
+            cursor++; 
+        }
+        else { //mode 11
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
+            regs[0] = regs[reg-1] == regs[mov-1];
+            cursor++; 
         }
         if (cursor >= p->count) {
             return -1;

@@ -95,6 +95,35 @@ struct MinskyEmitter {
         buffer.push_back("x." + to_string(r) + "." + path + ":" + to_string(arglen) + "\n");
     }
 
+    void emitNOT(int r, bool isp = false) {
+        lin++;
+        string p = "";
+        if (isp) p = "*";
+        buffer.push_back("not." + p + to_string(r) + ".\n");
+    }
+
+    void emitBINARY(int a, int b, const string& op, bool isp = false, bool ispr = false) {
+        lin++;
+        string p = "";
+        if (isp) p = "*";
+        string pr = "";
+        if (ispr) pr = "*";
+        string rop = "";
+        if (op == "+") {
+            rop = "add.";
+        }
+        else if (op == "-") {
+            rop = "sub.";
+        }
+        else if (op == "*") {
+            rop = "mul.";
+        }
+        else if (op == "==") {
+            rop = "eql.";
+        }
+        buffer.push_back(rop + p + to_string(a) + "." + pr + to_string(b) + "\n");
+    }
+
     string getJZDEC(int r, int l, bool isp = false) {
         string p = "";
         if (isp) p = "*";
@@ -161,7 +190,12 @@ public:
     virtual ~Expr() = default;
 };
 
-class Term : public Expr {
+class BinTerm : public Expr {
+public:
+    virtual ~BinTerm() = default;
+};
+
+class Term : public BinTerm {
 public:
     virtual ~Term() = default;
 };
@@ -211,6 +245,19 @@ public:
 
     Pointer(Term* ref) {
         this->ref = ref;
+    }
+};
+
+class BinOp : public BinTerm {
+public:
+    Term* left;
+    BinTerm* right;
+    string op;
+
+    BinOp(Term* left, BinTerm* right, const string& op) {
+        this->left = left;
+        this->right = right;
+        this->op = op;
     }
 };
 
@@ -312,9 +359,9 @@ public:
 
 class While : public AbStmt {
 public:
-    string cond;
+    Term* cond;
 
-    While(int depth, const string& cond) {
+    While(int depth, Term* cond) {
         this->depth = depth;
         this->cond = cond;
     }
@@ -325,9 +372,9 @@ public:
 
 class If : public AbStmt {
 public:
-    string cond;
+    BinTerm* cond;
 
-    If(int depth, const string& cond) {
+    If(int depth, BinTerm* cond) {
         this->depth = depth;
         this->cond = cond;
     }
@@ -351,13 +398,13 @@ public:
 
 class Action : public Stmt {
 public:
-    int arglen;
+    Term* ali;
     string name;
     string arg;
 
-    Action(int depth, const string& name, const string& arg, int arglen) {
+    Action(int depth, const string& name, const string& arg, Term* ali) {
         this->depth = depth;
-        this->arglen = arglen;
+        this->ali = ali;
         this->arg = arg;
         this->name = name;
     }
@@ -460,6 +507,25 @@ struct ProgramParser {
         return new Lit(val);
     }
 
+    BinTerm* parseBinTerm(const vector<string>& vec) {
+        if (vec.size() % 2 == 0) {
+            return nullptr;
+        } 
+        Term* term = parseTerm(vec[0]);
+        if (term == nullptr) return nullptr;
+        if (vec.size() == 1) {
+            return term;
+        }
+        string op = vec[1];
+        if (op != "+" && op != "-" && op != "*" && op != "==") {
+            return nullptr;
+        }
+        vector<string> newvec(vec.begin()+2, vec.end());
+        BinTerm* bt = parseBinTerm(newvec);
+        if (bt == nullptr) return nullptr;
+        return new BinOp(term, bt, op);
+    }
+
     Expr* parseExpr(const vector<string>& raw) {
         if (raw.empty()) return nullptr;
         if (raw.size()==1) {
@@ -468,10 +534,24 @@ struct ProgramParser {
         if (raw.size()==2 && (raw[1] == "++" || raw[1] == "--")) {
             return new UnOp(raw[0], raw[1]);
         }
+        if (raw.size()==2 && raw[0] == "!") {
+            return new UnOp(raw[1], raw[0]);
+        }
         if (raw.size()==2 && raw[0] == "malloc") {
             Term* t = parseTerm(raw[1]);
             if (t == nullptr) return nullptr;
             return new Pointer(t);
+        }
+        if (raw.size() >= 3) {
+            const string& firstOp = raw[1];
+            if (firstOp == "+" || firstOp == "-" || firstOp == "*" || firstOp == "==") {
+                Term* term = parseTerm(raw[0]);
+                if (term == nullptr) return nullptr;
+                vector<string> newvec(raw.begin()+2, raw.end());
+                BinTerm* binterm = parseBinTerm(newvec);
+                if (binterm == nullptr) return nullptr;
+                return new BinOp(term, binterm, raw[1]);
+            }  
         }
         string name = raw[0];
         vector<Term*> terms;
@@ -516,7 +596,9 @@ struct ProgramParser {
         } else 
         if (tokens[0]=="WHILE") {
             if (tokens.size()!=2) return nullptr;
-            While* result = new While(tabcount, tokens[1]);
+            Term* t = parseTerm(tokens[1]);
+            if (t == nullptr) return nullptr;
+            While* result = new While(tabcount, t);
             result->marked = isDebug;
             return result;
         } else
@@ -534,7 +616,10 @@ struct ProgramParser {
         }
         if (tokens[0]=="IF") {
             if (tokens.size()!=2) return nullptr;
-            If* result = new If(tabcount, tokens[1]);
+            tokens.erase(tokens.begin());
+            BinTerm* bt = parseBinTerm(tokens);
+            if (bt == nullptr) return nullptr;
+            If* result = new If(tabcount, bt);
             result->marked = isDebug;
             return result;
         } else
@@ -561,9 +646,9 @@ struct ProgramParser {
         } else
         if (tokens[0] == "ACT") {
             if (tokens.size()!=4) return nullptr;
-            int val;
-            if (!parseNat(tokens[3], val)) return nullptr;
-            Action* result = new Action(tabcount, tokens[1], tokens[2], val);
+            Term* t = parseTerm(tokens[3]);
+            if (t == nullptr) return nullptr;
+            Action* result = new Action(tabcount, tokens[1], tokens[2], t);
             result->marked = isDebug;
             return result;
         } else {
@@ -621,7 +706,7 @@ Program fileToProgram(const string& path) {
     bool hasInput = false; 
     while (getline(file, line)) {
         lineno++;
-        line = line.substr(0, line.find("///"));
+        line = line.substr(0, line.find("//"));
         if (isBlank(line)) continue;
         istringstream iss(line);
         string first;
@@ -931,31 +1016,30 @@ struct CodeGenerator : Visitor {
     }
     void visit(While& ast, Frame& o) {
         o.enterWhileLoop();
-        Type typ;
-        int srcindex = o.resolveVar(ast.cond, Mode::READ, typ);
-        bool isp = typ == Type::POINTER;
+        int conttarget = o.getline();
+        evaluateTerm(ast.cond, o);
         o.skipLine();
-        o.emit->emitINC(srcindex, isp);
+        o.emit->emitCOPY(2,3);
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
         }
         int ifline = o.skiplines.top();
-        o.emit->emitJZDEC(2, ifline);
-        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
-        o.exitLoop(ifline);
+        o.emit->emitJZDEC(2, conttarget);
+        evaluateTerm(ast.cond, o);
+        o.emit->emit_edit(o.emit->getJZDEC(3, o.getline()), ifline);
+        o.emit->emitCOPY(2,3);
+        o.exitLoop(conttarget);
     }
     void visit(If& ast, Frame& o) {
         size_t mark = o.env.size(); 
-        Type typ;
-        int srcindex = o.resolveVar(ast.cond, Mode::READ, typ);
-        bool isp = typ == Type::POINTER;
+        evaluateBinTerm(ast.cond, o);
         o.skipLine();
-        o.emit->emitINC(srcindex, isp); 
+        o.emit->emitCOPY(2,1);
         for (int i=0; i<(int)ast.body.size(); i++) {
             ast.body[i]->accept(*this, o);
         }
         int ifline = o.skiplines.top();
-        o.emit->emit_edit(o.emit->getJZDEC(srcindex, o.getline(), isp), ifline);
+        o.emit->emit_edit(o.emit->getJZDEC(1, o.getline()), ifline);
         o.skiplines.pop();
         o.env.erase(o.env.begin() + mark, o.env.end());
     }
@@ -1076,11 +1160,16 @@ struct CodeGenerator : Visitor {
                 o.emit->emitSUBROUTINE(leftindex, expr->name, rightindex+FREE_INDEX-1, ispl);
             }
 
-        } else {
+        } else if (typeid(*ast.rhs) == typeid(UnOp)) {
             UnOp* expr = static_cast<UnOp*>(ast.rhs);
             Type typ;
             int rightindex = o.resolveVar(expr->name, Mode::READ, typ);
             bool isp = typ == Type::POINTER;
+            if (expr->op == "!") {
+                o.emit->emitNOT(rightindex, isp);
+                o.emit->emitCOPY(1, leftindex, false, ispl);
+                return;
+            }
             o.emit->emitCOPY(rightindex, leftindex, isp, ispl);
             if (expr->op == "++") {
                 o.emit->emitINC(rightindex);
@@ -1088,6 +1177,10 @@ struct CodeGenerator : Visitor {
                 int line = o.getline();
                 o.emit->emitJZDEC(rightindex, line+1);
             }
+        } else { //BinTerm
+            BinTerm* expr = static_cast<BinTerm*>(ast.rhs);
+            evaluateBinTerm(expr, o);
+            o.emit->emitCOPY(1, leftindex, false, ispl);
         }
     }
 
@@ -1101,7 +1194,9 @@ struct CodeGenerator : Visitor {
         if (typ != Type::POINTER) {
             throw CompileError(ast.arg + " is not a pointer");
         }
-        o.emit->emitACTION(srcIndex, ast.name, ast.arglen + 2);
+        evaluateTerm(ast.ali, o);
+        o.emit->emitACTION(srcIndex, ast.name, 3);
+        o.emit->emitCOPY(2,3);
     }
 
     void visit(Break& ast, Frame& o) {
@@ -1161,6 +1256,23 @@ struct CodeGenerator : Visitor {
             o.emit->emitVAL(3, expr->value);
         }
         return 3;
+    }
+
+    int evaluateBinTerm(BinTerm* bt, Frame& o) {
+        if (dynamic_cast<BinOp*>(bt) == nullptr) {
+            Term* t = static_cast<Term*>(bt);
+            evaluateTerm(t, o);
+            o.emit->emitCOPY(3, 1);
+            o.emit->emitCOPY(2, 3);
+        }
+        else { //BinOp
+            BinOp* b = static_cast<BinOp*>(bt);
+            evaluateBinTerm(b->right, o);
+            evaluateTerm(b->left, o);
+            o.emit->emitBINARY(3, 1, b->op);
+            o.emit->emitCOPY(2, 3);
+        }
+        return 1;
     }
 
 };
