@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 static const int FREE_INDEX = 5;
-const int moveIsReg[] = {4, 8, 9, 10, 11};
+const int moveIsReg[] = {4, 8, 9, 10, 11, 12};
 
 int isSpecial(const int arr[], int size, int target) {
     for (int i=0; i<size; i++) {
@@ -91,8 +91,10 @@ void debugLine(Line* line) {
         printf("Subtract %s %d by %s %d", indicator1, line->reg, indicator2, line->move);
     } else if (line->mode==10) {
         printf("Muliply %s %d with %s %d", indicator1, line->reg, indicator2, line->move);
-    } else { //mode 11
+    } else if (line->mode==11) {
         printf("Check if %s %d is equal to %s %d", indicator1, line->reg, indicator2, line->move);
+    } else {  //mode 12
+        printf("Divide %s %d by %s %d", indicator1, line->reg, indicator2, line->move);
     }
 }
 
@@ -180,6 +182,9 @@ Line str2line(char* str, int bound) {
     else if (strcmp(fst, "eql")==0) {
         mode = 11;
     }
+    else if (strcmp(fst, "div")==0) {
+        mode = 12;
+    }
     else mode = -1;
     int reg;
     int move;
@@ -200,7 +205,7 @@ Line str2line(char* str, int bound) {
     } else if (mode==7) {
         reg = atoi(snd);
         if (trdlen>0) move = atoi(trd); else move = 1;
-    } else { //mode 4,5,8 -> 11
+    } else { //mode 4,5,8 -> 12
         reg = atoi(snd);
         move = atoi(trd);
     }
@@ -271,7 +276,7 @@ Program* file2prog(char* path, int* maxIndex) {
         else {
             int rel_index = (p->prog + index)->reg - delta;
             *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;  
-            if (isSpecial(moveIsReg, 5, (p->prog + index)->mode)) {
+            if (isSpecial(moveIsReg, 6, (p->prog + index)->mode)) {
                 rel_index = (p->prog + index)->move - delta;
                 *maxIndex = (rel_index > *maxIndex) ? rel_index : *maxIndex;
             }
@@ -477,7 +482,8 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             sub[FREE_INDEX] = base + 1;    
             memcpy(sub+base, regs+start, n*sizeof(int));                 
             int r = execute(subprog, base + n, &sub, isDebug, dir);
-            if (r >= 0) memcpy(regs+start, sub+base, n*sizeof(int));   
+            if (r >= 0) memcpy(regs+start, sub+base, n*sizeof(int));  
+            regs[0] = r; 
             free(sub);
             if (isDebug) printf("[EXEC] action %s done\n", subpath);
             cursor++;
@@ -513,10 +519,20 @@ int execute(Program* p, int regcount, int** regsp, int isDebug, char* dir) {
             regs[0] = regs[mov-1]*regs[reg-1];
             cursor++; 
         }
-        else { //mode 11
+        else if (pc->mode == 11) { 
             int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
             if (mov<0) return -1;
             regs[0] = regs[reg-1] == regs[mov-1];
+            cursor++; 
+        }
+        else { //mode 12
+            int mov = preprocessLine(pc->move, regcount, regs, pc->ispr, isDebugg);
+            if (mov<0) return -1;
+            if (regs[mov-1] == 0) {
+                perror("Runtime error: Division by 0");
+                return -1;
+            }
+            regs[0] = regs[reg-1] / regs[mov-1];
             cursor++; 
         }
         if (cursor >= p->count) {

@@ -1,12 +1,15 @@
 #include <string>
 #include <fstream>
+#include <sstream>
 #include <iostream>
 #include <vector>
 #include <stack>
 #include <algorithm>
 #include <filesystem>
+#include <stdexcept>
+#include <typeinfo>
 #include <climits>
-#include <sstream>
+#include <cctype>
 
 #define FREE_INDEX 5
 
@@ -120,6 +123,9 @@ struct MinskyEmitter {
         }
         else if (op == "==") {
             rop = "eql.";
+        }
+        else if (op == "/") {
+            rop = "div.";
         }
         buffer.push_back(rop + p + to_string(a) + "." + pr + to_string(b) + "\n");
     }
@@ -517,7 +523,7 @@ struct ProgramParser {
             return term;
         }
         string op = vec[1];
-        if (op != "+" && op != "-" && op != "*" && op != "==") {
+        if (op != "+" && op != "-" && op != "*" && op != "==" && op != "/") {
             return nullptr;
         }
         vector<string> newvec(vec.begin()+2, vec.end());
@@ -544,7 +550,7 @@ struct ProgramParser {
         }
         if (raw.size() >= 3) {
             const string& firstOp = raw[1];
-            if (firstOp == "+" || firstOp == "-" || firstOp == "*" || firstOp == "==") {
+            if (firstOp == "+" || firstOp == "-" || firstOp == "*" || firstOp == "==" || firstOp == "/") {
                 Term* term = parseTerm(raw[0]);
                 if (term == nullptr) return nullptr;
                 vector<string> newvec(raw.begin()+2, raw.end());
