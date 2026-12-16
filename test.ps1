@@ -4,7 +4,7 @@ param(
 )
 
 $ProjectDir = $PSScriptRoot
-$TestDir = Join-Path $ProjectDir "CP4dlojdarqi7NvT8w=="
+$TestDir = Join-Path $ProjectDir "test"
 $TestFile = Join-Path $TestDir "TEST.qn"
 
 $ExpectedOutput = Join-Path $TestDir "expected.txt"
@@ -22,7 +22,7 @@ try {
     ./compile $TestFile
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    ./run "CP4dlojdarqi7NvT8w==/TEST/" > $ActualOutput
+    ./run "test/TEST.minsky/" > $ActualOutput
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     if ($Record) {

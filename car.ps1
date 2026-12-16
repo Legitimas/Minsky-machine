@@ -1,6 +1,6 @@
 param([string]$File)
 
-$Directory = [System.IO.Path]::GetFileNameWithoutExtension($File)
+$Directory = [System.IO.Path]::GetFileNameWithoutExtension($File) + ".minsky"
 
 try {
     ./compile $File

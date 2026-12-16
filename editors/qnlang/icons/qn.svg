@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="qn-grad" gradientUnits="userSpaceOnUse" x1="2" y1="8" x2="30" y2="24">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#qn-grad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Q -->
+    <ellipse cx="9" cy="15.5" rx="5" ry="6.6"/>
+    <line x1="10.8" y1="18.3" x2="15.2" y2="24.2"/>
+    <!-- N -->
+    <path d="M 19.5 22.1 V 8.9 L 28 22.1 V 8.9"/>
+  </g>
+</svg>

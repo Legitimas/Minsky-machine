@@ -1,0 +1,94 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "QN",
+  "scopeName": "source.qn",
+  "fileTypes": [
+    "qn"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#directives"
+    },
+    {
+      "include": "#function-declaration"
+    },
+    {
+      "include": "#action-name"
+    },
+    {
+      "include": "#function-call"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.double-slash.qn",
+      "match": "//.*$"
+    },
+    "directives": {
+      "name": "meta.preprocessor.qn",
+      "match": "\\[(?:Input|Debug)\\]"
+    },
+    "function-declaration": {
+      "match": "^(?!(?:IF|WHILE|FOR|RETURN|ACT|BREAK|CONTINUE)\\b)(\\.?[A-Za-z_][A-Za-z0-9_]*)((?:[ \\t]+[A-Za-z_][A-Za-z0-9_]*)*)[ \\t\\r]*(?=//|$)",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.qn"
+        },
+        "2": {
+          "patterns": [
+            {
+              "name": "variable.parameter.qn",
+              "match": "[A-Za-z_][A-Za-z0-9_]*"
+            }
+          ]
+        }
+      }
+    },
+    "function-call": {
+      "match": "(?<!=)(=)[ \\t]+(?!(?:print|malloc)\\b)([A-Za-z_][A-Za-z0-9_]*)(?=[ \\t]+[A-Za-z0-9_])",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.qn"
+        },
+        "2": {
+          "name": "entity.name.function.call.qn"
+        }
+      }
+    },
+    "action-name": {
+      "name": "entity.name.function.qn",
+      "match": "(?<![A-Za-z0-9_.])\\.[A-Za-z_][A-Za-z0-9_]*"
+    },
+    "keywords": {
+      "name": "keyword.control.qn",
+      "match": "\\b(?:IF|WHILE|FOR|RETURN|ACT|BREAK|CONTINUE)\\b"
+    },
+    "builtins": {
+      "name": "support.function.builtin.qn",
+      "match": "\\b(?:print|malloc)\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.integer.qn",
+      "match": "\\b[0-9]+\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.qn",
+      "match": "->|\\+\\+|--|==|[-+*/=!]"
+    }
+  }
+}

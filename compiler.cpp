@@ -700,7 +700,7 @@ Program fileToProgram(const string& path) {
         return Program("");
     }
     std::ifstream file(path);
-    string dirPath = path.substr(0, path.length()-3) + "/";
+    string dirPath = path.substr(0, path.length()-3) + ".minsky" + "/";
     if (!file.is_open()) {
         std::cerr << "Cannot open file\n";
         return Program(dirPath);

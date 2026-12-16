@@ -1,0 +1,25 @@
+{
+    "comments": {
+        // symbol used for single line comment. Remove this entry if your language does not support line comments
+        "lineComment": "//"
+    },
+    "brackets": [
+        ["[", "]"]
+    ],
+    "autoClosingPairs": [
+        { "open": "[", "close": "]" }
+    ],
+    "folding": {
+        "offSide": true
+    },
+    "indentationRules": {
+        "increaseIndentPattern": "^(?:(?!(?:IF|WHILE|FOR|RETURN|ACT|BREAK|CONTINUE)\\b)\\.?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t]+[A-Za-z_][A-Za-z0-9_]*)*[ \\t\\r]*(?=//|$)|[ \\t]*(?:IF|WHILE|FOR)\\b.*)",
+        "decreaseIndentPattern": "^(?!x)x"
+    },
+    "onEnterRules": [
+        {
+        "beforeText": "^\\s*(?:RETURN|BREAK|CONTINUE)\\b.*$",
+        "action": { "indent": "outdent" }
+        }
+    ]
+}

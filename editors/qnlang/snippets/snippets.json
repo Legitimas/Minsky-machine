@@ -1,0 +1,43 @@
+{
+  "While Loop": {
+    "prefix": "wh",
+    "body": [
+      "WHILE ${1:cond}",
+      "\t$0"
+    ],
+    "description": "WHILE loop"
+  },
+    "For Loop": {
+    "prefix": "fo",
+    "body": [
+      "FOR ${1:counter} ${2:bound}",
+      "\t$0"
+    ],
+    "description": "FOR loop"
+  },
+    "If Stmt": {
+    "prefix": "if",
+    "body": [
+      "IF ${1:id}",
+      "\t$0"
+    ],
+    "description": "IF stmt"
+  },
+    "Action Call": {
+    "prefix": "act",
+    "body": [
+      "ACT ${1:name} ${2:pointer} ${3:size}",
+      "\t$0"
+    ],
+    "description": "IF stmt"
+  },
+  "Function Template": {
+    "prefix": "fn",
+    "body": [
+      "${1:name} ${2:arg1}",
+      "\t$0",
+      "\tRETURN ${3:res}"
+    ],
+    "description": "function decl"
+  }
+}

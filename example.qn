@@ -1,2 +1,77 @@
-main
-	= print 1
+[Input] 5 2 9 1 7 3 8 4 6 2 11 10 57 9
+
+// bottom-up merge sort: sorts the program input and prints it in ascending order
+main argc argv
+	sz = argc + 1              // one spare cell, so a read just past the end stays in range
+	s = malloc sz              // source buffer
+	d = malloc sz              // destination buffer
+	t = malloc 1               // scratch pointer, used to swap s and d
+	base = malloc 1            // start of the current pair of runs in s
+	o = malloc 1               // output position in d
+	pa = malloc 1              // reader of the left run
+	pb = malloc 1              // reader of the right run
+
+	// copy the input into s
+	o -> s
+	v = 0
+	FOR i argc
+		v = argv
+		o = v
+		= argv ++
+		= o ++
+
+	w = 1                      // current run width
+	more = argc - w            // nonzero while w < argc
+	WHILE more
+		base -> s
+		o -> d
+		rem = argc             // elements not merged yet in this pass
+		WHILE rem
+			// lenA = min(w, rem), lenB = min(w, rem - w)
+			x = w - rem
+			lenA = w - x
+			remB = rem - w
+			y = w - remB
+			lenB = w - y
+			steps = lenA + lenB
+			ca = lenA
+			cb = lenB
+			pa -> base
+			pb -> base
+			FOR j lenA
+				= pb ++        // pb now points at the start of the right run
+			FOR k steps
+				caz = ! ca
+				cbz = ! cb
+				va = pa
+				vb = pb
+				le = va - vb
+				le = ! le      // 1 when va <= vb
+				nca = ! caz
+				tt = nca * le
+				ta = cbz + tt  // nonzero: take from the left run
+				tb = ! ta
+				IF ta
+					o = va
+					= pa ++
+					= o ++
+					= ca --
+				IF tb
+					o = vb
+					= pb ++
+					= o ++
+					= cb --
+			base -> pb         // the next pair starts where this one ended
+			rem = rem - steps
+		t -> s                 // swap the buffers
+		s -> d
+		d -> t
+		w = w + w
+		more = argc - w
+
+	// print the sorted buffer
+	o -> s
+	FOR j argc
+		v = o
+		= print v
+		= o ++
